@@ -121,7 +121,7 @@ function setProgress(pct, text) {
 
 setProgress(20, 'Konfiguracja dźwięku i sceny VR...');
 
-// --- SYSTEM DŹWIĘKU (DOKŁADNY PLIK Z GITHUBA + ZAPĘTLENIE PODCZAS POŚCIGU) ---
+// --- SYSTEM DŹWIĘKU ---
 let audioCtx = null;
 let isAudioStarted = false;
 let isBeingChased = false;
@@ -880,6 +880,10 @@ const playerAvatar = createLeglessTeletubbyCharacter(true);
 playerAvatar.head.visible = false;
 playerRig.add(playerAvatar.root);
 
+// Kontener na wyśrodkowany model OBJ brzucha gracza
+const playerBodyModelHolder = new THREE.Group();
+let playerBodyHeight = 0.72;
+
 function applyPlayerObjBody(obj) {
   obj.traverse(child => {
     if (child.isMesh) {
@@ -923,7 +927,7 @@ function applyPlayerObjBody(obj) {
   const size = new THREE.Vector3();
   box.getSize(size);
   if (size.y > 0) {
-    const scale = 1.15 / size.y;
+    const scale = 0.72 / size.y;
     obj.scale.set(scale, scale, scale);
   }
 
@@ -931,10 +935,16 @@ function applyPlayerObjBody(obj) {
   const scaledBox = new THREE.Box3().setFromObject(obj);
   const center = new THREE.Vector3();
   scaledBox.getCenter(center);
-  obj.position.set(-center.x, -scaledBox.min.y, -center.z);
+
+  // Punkt (0,0,0) kontenera ustawiamy na samą górę tułowia (szyję), żeby zawsze wisiał idealnie pod głową
+  obj.position.set(-center.x, -scaledBox.max.y, -center.z);
+  playerBodyHeight = scaledBox.max.y - scaledBox.min.y;
+
+  playerBodyModelHolder.clear();
+  playerBodyModelHolder.add(obj);
 
   playerAvatar.root.clear();
-  playerAvatar.root.add(obj);
+  playerAvatar.root.add(playerBodyModelHolder);
 }
 
 const mtlLoader = new MTLLoader();
@@ -1051,29 +1061,37 @@ for (let i = 0; i < 2; i++) {
   });
 }
 
-// --- FIZYKA RUCHU VR (TYLKO ODPYCHANIE RĘKAMI JAK W GORILLA TAG) ---
+// --- FIZYKA RUCHU VR I POZYCJONOWANIE CIAŁA (BRZUCHA) W GRACZU ---
 let snapTurnCooldown = 0;
 let calibrateCooldown = 0;
 
 function updatePlayerBodyTransform() {
-  // Synchronizuj pozycję i obrót tułowia gracza (brzucha) z aktualną pozycją gogli VR (głowy)
+  // Pobieramy pozycję gogli (oczu) w układzie playerRig
   const headPos = camera.position;
-  playerAvatar.root.position.x = headPos.x;
-  playerAvatar.root.position.z = headPos.z;
-  // Jeśli gracz jest w VR, dopasuj wysokość brzucha bezpośrednio pod goglami (zamiast pod podłogą)
-  if (renderer.xr.isPresenting) {
-    playerAvatar.root.position.y = Math.max(0, headPos.y - 1.15);
-  } else {
-    playerAvatar.root.position.y = 0;
-  }
 
-  // Obrót ciała tylko wokół osi Y zgodnie z kierunkiem patrzenia głowy
+  // Kierunek patrzenia poziomo (do przodu i do tyłu)
   const headForward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
   headForward.y = 0;
   if (headForward.lengthSq() > 0.001) {
     headForward.normalize();
-    playerAvatar.root.rotation.y = Math.atan2(headForward.x, headForward.z);
+  } else {
+    headForward.set(0, 0, -1);
   }
+
+  // Tułów ustawiamy idealnie pod szyją i lekko cofnięty względem oczu (0.06m),
+  // żeby był "w graczu" (jak prawdziwy brzuch), a nie wysunięty przed oczy lub pod podłogą
+  playerAvatar.root.position.x = headPos.x - headForward.x * 0.06;
+  playerAvatar.root.position.z = headPos.z - headForward.z * 0.06;
+
+  if (playerBodyModelHolder.children.length > 0) {
+    // Dla modelu OBJ (punkt 0 jest na górze szyi) zawieszamy go 0.16m poniżej linii oczu
+    playerAvatar.root.position.y = headPos.y - 0.16;
+  } else {
+    // Dla modelu zapasowego (punkt 0 jest na dole tułowia) ustawiamy go tak, by szyja była 0.16m pod oczami
+    playerAvatar.root.position.y = headPos.y - 0.72;
+  }
+
+  playerAvatar.root.rotation.y = Math.atan2(headForward.x, headForward.z);
 }
 
 function updatePlayerMovement(dt) {
