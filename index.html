@@ -1051,9 +1051,30 @@ for (let i = 0; i < 2; i++) {
   });
 }
 
-// --- FIZYKA RUCHU VR (TYLKO ODPYCHANIE RĘKAMI JAK W GORILLA TAG, BEZ LEWEJ GAŁKI) ---
+// --- FIZYKA RUCHU VR (TYLKO ODPYCHANIE RĘKAMI JAK W GORILLA TAG) ---
 let snapTurnCooldown = 0;
 let calibrateCooldown = 0;
+
+function updatePlayerBodyTransform() {
+  // Synchronizuj pozycję i obrót tułowia gracza (brzucha) z aktualną pozycją gogli VR (głowy)
+  const headPos = camera.position;
+  playerAvatar.root.position.x = headPos.x;
+  playerAvatar.root.position.z = headPos.z;
+  // Jeśli gracz jest w VR, dopasuj wysokość brzucha bezpośrednio pod goglami (zamiast pod podłogą)
+  if (renderer.xr.isPresenting) {
+    playerAvatar.root.position.y = Math.max(0, headPos.y - 1.15);
+  } else {
+    playerAvatar.root.position.y = 0;
+  }
+
+  // Obrót ciała tylko wokół osi Y zgodnie z kierunkiem patrzenia głowy
+  const headForward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+  headForward.y = 0;
+  if (headForward.lengthSq() > 0.001) {
+    headForward.normalize();
+    playerAvatar.root.rotation.y = Math.atan2(headForward.x, headForward.z);
+  }
+}
 
 function updatePlayerMovement(dt) {
   if (snapTurnCooldown > 0) snapTurnCooldown -= dt;
@@ -1066,7 +1087,6 @@ function updatePlayerMovement(dt) {
     const state = handStates[i];
     if (state.jumpCooldown > 0) state.jumpCooldown -= dt;
 
-    // Używamy lokalnej pozycji kontrolera w playerRig (odpornej na przesunięcia samego riga)
     const currentLocalPos = ctrl.position.clone();
     const worldPos = new THREE.Vector3();
     ctrl.getWorldPosition(worldPos);
@@ -1077,34 +1097,27 @@ function updatePlayerMovement(dt) {
       continue;
     }
 
-    // Ruch dłoni względem ciała gracza
     const localDelta = new THREE.Vector3().subVectors(currentLocalPos, state.prevLocalPos);
     state.prevLocalPos.copy(currentLocalPos);
 
-    // Wykrywanie dotknięcia ziemi (z lekkim zapasem, aby łatwo było dosięgnąć podłoża w goglach)
     const isTouchingFloor = worldPos.y <= HAND_RADIUS + 0.08;
 
     if (isTouchingFloor) {
       state.mesh.userData.mat.color.setHex(0xff8833);
 
-      // Odepchnięcie działa, gdy gracz jest na ziemi i minął cooldown poprzedniego skoku
       if (state.jumpCooldown <= 0 && isOnGround) {
         const downwardSpeed = -localDelta.y / Math.max(dt, 0.008);
         const horizDelta = new THREE.Vector3(localDelta.x, 0, localDelta.z);
         const horizSpeed = horizDelta.length() / Math.max(dt, 0.008);
 
-        // Wybicie przy uderzeniu dłonią w dół lub przeciągnięciu dłoni po ziemi do tyłu
         if (downwardSpeed > 0.35 || horizSpeed > 0.45) {
-          // Przekształcamy ruch dłoni z układu gracza na układ świata
           const worldPushDir = horizDelta.clone().applyQuaternion(playerRig.quaternion);
           playerVelocity.x = THREE.MathUtils.clamp((-worldPushDir.x / dt) * 1.35, -7.5, 7.5);
           playerVelocity.z = THREE.MathUtils.clamp((-worldPushDir.z / dt) * 1.35, -7.5, 7.5);
 
-          // Pojedynczy skok w górę (brak wielokrotnego podskakiwania w miejscu)
           const jumpImpulse = Math.max(downwardSpeed * 1.4, horizSpeed * 0.85);
           playerVelocity.y = THREE.MathUtils.clamp(jumpImpulse, 3.0, 6.2);
 
-          // Blokada kolejnego odbicia na 0.32 sekundy
           state.jumpCooldown = 0.32;
           handStates[1 - i].jumpCooldown = 0.32;
         }
@@ -1113,7 +1126,6 @@ function updatePlayerMovement(dt) {
       state.mesh.userData.mat.color.setHex(0xd8dadf);
     }
 
-    // Obsługa prawej gałki (obrót skokowy) i przycisków A/X (kalibracja) - lewa gałka wyłączona
     const src = state.inputSource;
     if (src && src.gamepad) {
       const axes = src.gamepad.axes;
@@ -1135,14 +1147,12 @@ function updatePlayerMovement(dt) {
     }
   }
 
-  // Grawitacja i tarcie
   playerVelocity.y -= 14.5 * dt;
   playerVelocity.x *= Math.pow(0.06, dt);
   playerVelocity.z *= Math.pow(0.06, dt);
 
   const nextPos = playerRig.position.clone().addScaledVector(playerVelocity, dt);
 
-  // Kolizje ze ścianami bunkra
   const playerBox = new THREE.Box3(
     new THREE.Vector3(nextPos.x - 0.28, nextPos.y + 0.1, nextPos.z - 0.28),
     new THREE.Vector3(nextPos.x + 0.28, nextPos.y + 1.5, nextPos.z + 0.28)
@@ -1171,6 +1181,8 @@ function updatePlayerMovement(dt) {
       playerVelocity.y = 0;
     }
   }
+
+  updatePlayerBodyTransform();
 }
 
 // --- AKTUALIZACJA PRZEDMIOTÓW (KREMIKI, PLECAK, MASZYNA) ---
