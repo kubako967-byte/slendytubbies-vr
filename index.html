@@ -137,7 +137,14 @@ chaseAudio.preload = 'auto';
 let isMp3Ready = false;
 chaseAudio.addEventListener('canplaythrough', () => {
   isMp3Ready = true;
-}, { once: true });
+  // Jeśli potwór już gonił gracza podczas ładowania pliku, uruchom dźwięk od razu.
+  if (isBeingChased && chaseAudio.paused) {
+    chaseAudio.play().catch(() => {});
+  }
+});
+chaseAudio.addEventListener('error', () => {
+  console.warn('Nie udało się załadować pliku dźwiękowego:', chaseAudio.currentSrc);
+});
 
 chaseAudio.addEventListener('ended', () => {
   if (isBeingChased) {
@@ -147,14 +154,22 @@ chaseAudio.addEventListener('ended', () => {
 });
 
 function initAudio() {
-  if (isAudioStarted) return;
-  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  // Wywołanie tej funkcji z kliknięcia/przycisku VR odblokowuje dźwięk
+  // również na telefonach i w przeglądarkach wymagających gestu użytkownika.
+  if (!audioCtx) {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    audioCtx = new AudioContextClass();
+  }
   if (audioCtx.state === 'suspended') {
-    audioCtx.resume();
+    audioCtx.resume().catch(() => {});
   }
   isAudioStarted = true;
 
-  chaseAudio.load();
+  // Wznów pobieranie pliku po odblokowaniu audio.
+  if (chaseAudio.paused && chaseAudio.readyState === 0) {
+    chaseAudio.load();
+  }
 
   const osc1 = audioCtx.createOscillator();
   const osc2 = audioCtx.createOscillator();
@@ -201,18 +216,31 @@ function startChaseSound() {
   isBeingChased = true;
   initAudio();
 
-  if (isMp3Ready || chaseAudio.readyState >= 2) {
-    chaseAudio.currentTime = 0;
-    chaseAudio.loop = true;
-    chaseAudio.play().catch(() => {});
-  } else {
-    chaseAudio.currentTime = 0;
-    chaseAudio.play().catch(() => {
-      playOriginalScreamCycle();
-      chaseLoopTimer = setInterval(() => {
-        if (isBeingChased) playOriginalScreamCycle();
-      }, 1500);
+  chaseAudio.loop = true;
+  try { chaseAudio.currentTime = 0; } catch (e) {}
+
+  const playMp3 = () => {
+    if (!isBeingChased) return;
+    chaseAudio.play().then(() => {
+      isMp3Ready = true;
+    }).catch(() => {
+      // Gdy przeglądarka blokuje MP3, pozostaje oryginalny dźwięk WebAudio.
+      if (!chaseLoopTimer) {
+        playOriginalScreamCycle();
+        chaseLoopTimer = setInterval(() => {
+          if (isBeingChased) playOriginalScreamCycle();
+        }, 1500);
+      }
     });
+  };
+
+  if (chaseAudio.readyState >= 2) {
+    playMp3();
+  } else {
+    chaseAudio.load();
+    chaseAudio.addEventListener('canplay', playMp3, { once: true });
+    // Awaryjnie spróbuj odtworzyć od razu; przeglądarka rozpocznie po załadowaniu.
+    playMp3();
   }
 }
 
@@ -290,6 +318,9 @@ document.body.appendChild(renderer.domElement);
 
 const vrBtn = VRButton.createButton(renderer);
 vrBtn.addEventListener('click', initAudio);
+document.addEventListener('pointerdown', initAudio, { once: true });
+document.addEventListener('keydown', initAudio, { once: true });
+document.addEventListener('touchstart', initAudio, { once: true, passive: true });
 document.body.appendChild(vrBtn);
 
 const controls = new OrbitControls(camera, renderer.domElement);
