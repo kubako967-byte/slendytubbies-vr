@@ -655,24 +655,25 @@ function createLeglessTeletubbyCharacter(isPlayerAvatar) {
   const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.6 });
   const tvMat = new THREE.MeshStandardMaterial({ color: 0x8a929a, emissive: 0x22262a, roughness: 0.3, metalness: 0.2 });
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0x050505 });
-  const bodyScale = isPlayerAvatar ? 0.78 : 1.0;
+  const bodyScale = isPlayerAvatar ? 0.68 : 1.0;
 
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24 * bodyScale, 0.33 * bodyScale, 0.64 * bodyScale, 14), suitMat);
-  torso.position.y = 0.32 * bodyScale;
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * bodyScale, 0.23 * bodyScale, 0.56 * bodyScale, 14), suitMat);
+  torso.position.y = -0.34 * bodyScale;
+  torso.scale.set(0.95, 1.0, 0.78);
   charGroup.add(torso);
 
-  const bottomCap = new THREE.Mesh(new THREE.SphereGeometry(0.33 * bodyScale, 14, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), suitMat);
-  bottomCap.position.y = 0.03 * bodyScale;
-  bottomCap.scale.y = 0.35;
+  const bottomCap = new THREE.Mesh(new THREE.SphereGeometry(0.23 * bodyScale, 14, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), suitMat);
+  bottomCap.position.y = -0.60 * bodyScale;
+  bottomCap.scale.set(0.95, 0.35, 0.78);
   charGroup.add(bottomCap);
 
-  const tvScreen = new THREE.Mesh(new THREE.BoxGeometry(0.27 * bodyScale, 0.23 * bodyScale, 0.05 * bodyScale), tvMat);
-  tvScreen.position.set(0, 0.32 * bodyScale, 0.275 * bodyScale);
+  const tvScreen = new THREE.Mesh(new THREE.BoxGeometry(0.22 * bodyScale, 0.19 * bodyScale, 0.04 * bodyScale), tvMat);
+  tvScreen.position.set(0, -0.34 * bodyScale, 0.175 * bodyScale);
   tvScreen.rotation.x = -0.1;
   charGroup.add(tvScreen);
 
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.84 * bodyScale, 0);
+  headGroup.position.set(0, 0.15 * bodyScale, 0);
   headGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.27, 16, 16), suitMat));
 
   const faceMesh = new THREE.Mesh(new THREE.SphereGeometry(0.20, 14, 14), skinMat);
@@ -710,7 +711,7 @@ scene.add(enemyRoot);
 
 const builtInEnemy = createLeglessTeletubbyCharacter(false);
 builtInEnemy.root.scale.set(1.25, 1.25, 1.25);
-builtInEnemy.root.position.y = 0.0;
+builtInEnemy.root.position.y = 0.85;
 enemyRoot.add(builtInEnemy.root);
 
 let enemyMixer = null;
@@ -847,8 +848,7 @@ function updateEnemyAI(dt) {
     }
   }
 
-  // Dopasowany mniejszy hitbox złapania przez potwora (0.95m zamiast 1.35m)
-  if (!isInsideBunker(playerRig.position) && enemyRoot.position.distanceTo(playerRig.position) < 0.95) {
+  if (!isInsideBunker(playerRig.position) && enemyRoot.position.distanceTo(playerRig.position) < 0.90) {
     chaseMemoryTimer = 0;
     stopChaseSound();
     playerRig.position.set(0, heightOffset, 1.5);
@@ -871,7 +871,7 @@ function updateEnemyAI(dt) {
 // --- GRACZ VR, KONTROLERY I CAŁE RĘCE ---
 let heightOffset = 0;
 const HAND_RADIUS = 0.18;
-const PLAYER_RADIUS = 0.24; // Dopasowany promień hitboxa ciała
+const PLAYER_RADIUS = 0.22;
 const playerRig = new THREE.Group();
 const playerVelocity = new THREE.Vector3();
 playerRig.position.set(0, 0, 1.5);
@@ -896,12 +896,12 @@ function applyPlayerObjBody(obj) {
           let y = pos.getY(i);
           let z = pos.getZ(i);
 
-          // Zmniejszony brzuch (węższy i bardziej płaski tułów)
+          // Wyraźnie mniejszy brzuch i węższy tułów
           if (Math.abs(x) <= 0.255) {
-            x *= 0.72;
-            z *= 0.68;
+            x *= 0.65;
+            z *= 0.58;
           } else {
-            x *= 1.12;
+            x *= 1.10;
             if (y < 0.58) {
               y = 0.58 + (y - 0.58) * 1.25;
             }
@@ -929,8 +929,7 @@ function applyPlayerObjBody(obj) {
   const size = new THREE.Vector3();
   box.getSize(size);
   if (size.y > 0) {
-    // Mniejsza wysokość tułowia (0.64m zamiast 0.72m), żeby nie nachodził na głowę
-    const scale = 0.64 / size.y;
+    const scale = 0.58 / size.y;
     obj.scale.set(scale, scale, scale);
   }
 
@@ -939,8 +938,8 @@ function applyPlayerObjBody(obj) {
   const center = new THREE.Vector3();
   scaledBox.getCenter(center);
 
-  // Obniżenie modelu o -0.18m względem szyi i lekkie cofnięcie (-0.04m)
-  obj.position.set(-center.x, -scaledBox.max.y - 0.18, -center.z - 0.04);
+  // Obniżamy model względem szyi (-0.22m), żeby ciało nie wchodziło w kamerę
+  obj.position.set(-center.x, -scaledBox.max.y - 0.22, -center.z - 0.05);
 
   playerBodyModelHolder.clear();
   playerBodyModelHolder.add(obj);
@@ -1034,7 +1033,6 @@ for (let i = 0; i < 2; i++) {
     const handWorldPos = new THREE.Vector3();
     controller.getWorldPosition(handWorldPos);
 
-    // 1. Interakcja z plecakiem przy stoisku lub na ziemi
     if (handWorldPos.distanceTo(backpackGroup.position) < 0.45 && backpackHeldBy === null) {
       if (!backpackPurchased) {
         if (balance >= BACKPACK_COST) {
@@ -1050,7 +1048,6 @@ for (let i = 0; i < 2; i++) {
       return;
     }
 
-    // 2. Chwytanie kremika (jeśli dłoń pusta i nie trzyma plecaka)
     const alreadyHoldingBowl = bowls.some(b => b.userData.heldBy === i);
     if (!alreadyHoldingBowl && backpackHeldBy !== i) {
       for (const bowl of bowls) {
@@ -1064,13 +1061,11 @@ for (let i = 0; i < 2; i++) {
   });
 
   controller.addEventListener('selectend', () => {
-    // Puszczenie plecaka
     if (backpackHeldBy === i) {
       backpackHeldBy = null;
       if (backpackGroup.position.y < 0.22) backpackGroup.position.y = 0.22;
     }
 
-    // Puszczenie kremika
     for (const bowl of bowls) {
       if (bowl.userData.heldBy === i) {
         bowl.userData.heldBy = null;
@@ -1090,7 +1085,7 @@ function calibrateHeightToHands() {
   const rightY = controllers[1].position.y;
   const lowestHandY = Math.min(leftY, rightY);
 
-  // Ustawia podłogę dokładnie na wysokości najniżej opuszczonej dłoni (z uwzględnieniem promienia dłoni)
+  // Po kliknięciu A/X podłoga ustawia się dokładnie pod niżej opuszczoną dłonią
   heightOffset = -(lowestHandY - HAND_RADIUS);
   playerRig.position.y = heightOffset;
   playerVelocity.y = 0;
@@ -1104,7 +1099,7 @@ const worldUp = new THREE.Vector3(0, 1, 0);
 function resolveWallCollisions(pos) {
   const playerBox = new THREE.Box3(
     new THREE.Vector3(pos.x - PLAYER_RADIUS, pos.y, pos.z - PLAYER_RADIUS),
-    new THREE.Vector3(pos.x + PLAYER_RADIUS, pos.y + 1.5, pos.z + PLAYER_RADIUS)
+    new THREE.Vector3(pos.x + PLAYER_RADIUS, pos.y + 1.4, pos.z + PLAYER_RADIUS)
   );
 
   for (const wall of wallColliders) {
@@ -1124,7 +1119,7 @@ function resolveWallCollisions(pos) {
       }
 
       playerBox.min.set(pos.x - PLAYER_RADIUS, pos.y, pos.z - PLAYER_RADIUS);
-      playerBox.max.set(pos.x + PLAYER_RADIUS, pos.y + 1.5, pos.z + PLAYER_RADIUS);
+      playerBox.max.set(pos.x + PLAYER_RADIUS, pos.y + 1.4, pos.z + PLAYER_RADIUS);
     }
   }
 }
@@ -1136,26 +1131,23 @@ function updateVRPlayer(dt) {
   xrCam.getWorldPosition(headWorldPos);
   xrCam.getWorldQuaternion(headWorldQuat);
 
-  // Pozycjonowanie tułowia pod głową gracza (obniżone i dopasowane)
   const headLocalPos = playerRig.worldToLocal(headWorldPos.clone());
   const headEuler = new THREE.Euler().setFromQuaternion(headWorldQuat, 'YXZ');
 
-  playerAvatar.root.position.set(headLocalPos.x, headLocalPos.y - 0.14, headLocalPos.z);
+  // Ciało zaczyna się niżej pod głową (-0.22m), żeby nie zasłaniać obrazu
+  playerAvatar.root.position.set(headLocalPos.x, headLocalPos.y - 0.22, headLocalPos.z);
   playerAvatar.root.rotation.y = headEuler.y - playerRig.rotation.y;
 
-  // Obsługa przycisków i gałek kontrolerów VR
   const session = renderer.xr.getSession();
   if (session) {
     let anyCalibratePressed = false;
     for (const source of session.inputSources) {
       if (!source.gamepad) continue;
 
-      // Przycisk A (prawy kontroler, indeks 4) lub X (lewy kontroler, indeks 4)
-      if (source.gamepad.buttons[4]?.pressed) {
+      if (source.gamepad.buttons[4]?.pressed || source.gamepad.buttons[5]?.pressed) {
         anyCalibratePressed = true;
       }
 
-      // Prawa gałka - obrót skokowy
       if (source.handedness === 'right' && snapTurnCooldown <= 0) {
         const axisX = source.gamepad.axes[2] || source.gamepad.axes[0] || 0;
         if (Math.abs(axisX) > 0.7) {
@@ -1173,7 +1165,6 @@ function updateVRPlayer(dt) {
 
   if (snapTurnCooldown > 0) snapTurnCooldown -= dt;
 
-  // Fizyka rąk (odpychanie od ziemi jak w Gorilla Tag)
   let handsOnGroundCount = 0;
   const pushImpulse = new THREE.Vector3();
 
@@ -1200,8 +1191,7 @@ function updateVRPlayer(dt) {
     prevHandWorldPos[i].copy(handWorldPos);
     wasHandOnGround[i] = isTouchingGround;
 
-    // Aktualizacja geometrii ramion (bark -> łokieć -> dłoń)
-    const shoulderOffset = new THREE.Vector3((i === 0 ? -0.17 : 0.17), -0.22, 0);
+    const shoulderOffset = new THREE.Vector3((i === 0 ? -0.15 : 0.15), -0.26, 0);
     shoulderOffset.applyAxisAngle(worldUp, playerAvatar.root.rotation.y);
     const shoulderPos = playerAvatar.root.position.clone().add(shoulderOffset);
     const handLocal = controller.position.clone();
@@ -1239,7 +1229,6 @@ function updateVRPlayer(dt) {
 const machineSlotWorldPos = new THREE.Vector3(-1.3, 1.05, -2.8);
 
 function updateItems() {
-  // Pozycja plecaka w ręce
   if (backpackHeldBy !== null) {
     const ctrl = controllers[backpackHeldBy];
     ctrl.getWorldPosition(backpackGroup.position);
@@ -1247,14 +1236,12 @@ function updateItems() {
     backpackGroup.translateY(-0.18);
   }
 
-  // Aktualizacja kremików
   for (const bowl of bowls) {
     if (bowl.userData.heldBy !== null) {
       const ctrl = controllers[bowl.userData.heldBy];
       ctrl.getWorldPosition(bowl.position);
       ctrl.getWorldQuaternion(bowl.quaternion);
 
-      // Oddanie kremika z ręki do maszyny
       if (bowl.position.distanceTo(machineSlotWorldPos) < 0.65) {
         balance += 1;
         totalDelivered += 1;
@@ -1263,7 +1250,6 @@ function updateItems() {
         updateHUD();
       }
     } else if (!bowl.userData.inBackpack) {
-      // Zbieranie kremika plecakiem (gdy plecak trzymany w ręce)
       if (backpackHeldBy !== null && backpackStoredBowls.length < BACKPACK_CAPACITY) {
         if (backpackGroup.position.distanceTo(bowl.position) < 0.5) {
           bowl.userData.inBackpack = true;
@@ -1276,7 +1262,6 @@ function updateItems() {
     }
   }
 
-  // Oddawanie kremików z plecaka do maszyny
   if (backpackHeldBy !== null && backpackStoredBowls.length > 0) {
     if (backpackGroup.position.distanceTo(machineSlotWorldPos) < 0.75) {
       const count = backpackStoredBowls.length;
