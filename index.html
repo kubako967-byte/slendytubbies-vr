@@ -121,7 +121,7 @@ function setProgress(pct, text) {
 
 setProgress(20, 'Konfiguracja dźwięku i sceny VR...');
 
-// --- SYSTEM DŹWIĘKU (FOLDER model/ + ZAPĘTLENIE PODCZAS POŚCIGU) ---
+// --- SYSTEM DŹWIĘKU (DOKŁADNY PLIK Z GITHUBA + ZAPĘTLENIE PODCZAS POŚCIGU) ---
 let audioCtx = null;
 let isAudioStarted = false;
 let isBeingChased = false;
@@ -129,55 +129,34 @@ let chaseLoopTimer = null;
 let activeChaseOsc = null;
 let activeChaseGain = null;
 
-// Automatyczne wykrywanie pliku dźwiękowego w folderze ./model/ (oraz katalogu głównym jako zapas)
-const candidateSoundPaths = [
-  './model/chase.mp3',
-  './model/chase.ogg',
-  './model/chase.wav',
-  './model/scream.mp3',
-  './model/scream.ogg',
-  './model/scream.wav',
-  './model/krzyk.mp3',
-  './model/krzyk.ogg',
-  './model/krzyk.wav',
-  './model/music.mp3',
-  './model/music.ogg',
-  './model/sound.mp3',
-  './model/audio.mp3',
-  './model/tinky.mp3',
-  './model/podglad_chodzenie.mp4',
-  './chase.mp3',
-  './scream.mp3',
-  './krzyk.mp3'
-];
+// Plik znajduje się w głównym katalogu obok index.html
+const chaseAudio = new Audio('./Slendytubbies Tinky Winky - QuickSounds.com.mp3');
+chaseAudio.loop = true; // Gdy skończy grać podczas pościgu, zaczyna od początku
+chaseAudio.volume = 0.85;
+chaseAudio.preload = 'auto';
 
-let chaseMediaEl = null;
+let isMp3Ready = false;
+chaseAudio.addEventListener('canplaythrough', () => {
+  isMp3Ready = true;
+}, { once: true });
 
-(function detectChaseAudioFile() {
-  for (const url of candidateSoundPaths) {
-    const testEl = document.createElement('audio');
-    testEl.preload = 'auto';
-    testEl.src = url;
-    testEl.addEventListener('canplaythrough', () => {
-      if (!chaseMediaEl) {
-        chaseMediaEl = testEl;
-        chaseMediaEl.loop = true;
-        chaseMediaEl.volume = 0.85;
-        chaseMediaEl.addEventListener('ended', () => {
-          if (isBeingChased) {
-            chaseMediaEl.currentTime = 0;
-            chaseMediaEl.play().catch(() => {});
-          }
-        });
-      }
-    }, { once: true });
+// Dodatkowe zabezpieczenie zapętlenia, gdyby przeglądarka zignorowała .loop
+chaseAudio.addEventListener('ended', () => {
+  if (isBeingChased) {
+    chaseAudio.currentTime = 0;
+    chaseAudio.play().catch(() => {});
   }
-})();
+});
 
 function initAudio() {
   if (isAudioStarted) return;
   audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') {
+    audioCtx.resume();
+  }
   isAudioStarted = true;
+
+  chaseAudio.load();
 
   const osc1 = audioCtx.createOscillator();
   const osc2 = audioCtx.createOscillator();
@@ -224,17 +203,18 @@ function startChaseSound() {
   isBeingChased = true;
   initAudio();
 
-  if (chaseMediaEl) {
-    chaseMediaEl.currentTime = 0;
-    chaseMediaEl.loop = true;
-    chaseMediaEl.play().catch(() => {});
+  if (isMp3Ready || chaseAudio.readyState >= 2) {
+    chaseAudio.currentTime = 0;
+    chaseAudio.loop = true;
+    chaseAudio.play().catch(() => {});
   } else {
-    playOriginalScreamCycle();
-    chaseLoopTimer = setInterval(() => {
-      if (isBeingChased) {
-        playOriginalScreamCycle();
-      }
-    }, 1500);
+    chaseAudio.currentTime = 0;
+    chaseAudio.play().catch(() => {
+      playOriginalScreamCycle();
+      chaseLoopTimer = setInterval(() => {
+        if (isBeingChased) playOriginalScreamCycle();
+      }, 1500);
+    });
   }
 }
 
@@ -242,14 +222,12 @@ function stopChaseSound() {
   if (!isBeingChased) return;
   isBeingChased = false;
 
+  chaseAudio.pause();
+  chaseAudio.currentTime = 0;
+
   if (chaseLoopTimer) {
     clearInterval(chaseLoopTimer);
     chaseLoopTimer = null;
-  }
-
-  if (chaseMediaEl) {
-    chaseMediaEl.pause();
-    chaseMediaEl.currentTime = 0;
   }
 
   try {
@@ -298,7 +276,7 @@ function playBuySound() {
   osc.stop(now + 0.45);
 }
 
-// --- SCENA, KAMERA I RENDERER WEBXR (JASNY DZIEŃ + MGŁA) ---
+// --- SCENA, KAMERA I RENDERER WEBXR ---
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xc7dcf0);
 scene.fog = new THREE.FogExp2(0xc7dcf0, 0.032);
@@ -321,7 +299,7 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.target.set(0, 1.15, 0);
 
-// --- MOCNE OŚWIETLENIE DZIENNE ---
+// --- OŚWIETLENIE ---
 const ambientLight = new THREE.AmbientLight(0xffffff, 1.1);
 scene.add(ambientLight);
 
@@ -727,7 +705,7 @@ function finishLoading(statusMsg) {
   }
 }
 
-// --- ŁADOWANIE MODELU POTWORA (TROSZECZKĘ MNIEJSZY) ---
+// --- ŁADOWANIE MODELU POTWORA ---
 const enemyRoot = new THREE.Group();
 enemyRoot.position.set(0, 0, -28);
 scene.add(enemyRoot);
@@ -904,7 +882,6 @@ const playerAvatar = createLeglessTeletubbyCharacter(true);
 playerAvatar.head.visible = false;
 playerRig.add(playerAvatar.root);
 
-// Ładowanie modelu gracza OBJ (White_Tubby_Gorilla.obj) - troszeczkę mniejsza szerokość i dłuższe ręce
 function applyPlayerObjBody(obj) {
   obj.traverse(child => {
     if (child.isMesh) {
@@ -997,183 +974,222 @@ function createBigGloveHand(isLeft) {
   handGroup.add(palm);
 
   const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.08, 6, 8), mat);
-  thumb.position.set(isLeft ? 0.12 : -0.12, 0.02, -0.05);
+  thumb.position.set(isLeft ? 0.14 : -0.14, -0.02, -0.04);
   thumb.rotation.z = isLeft ? -0.6 : 0.6;
-  thumb.rotation.x = 0.5;
   handGroup.add(thumb);
 
-  handGroup.position.set(0, 0, -0.18);
-
-  return { group: handGroup, mat: mat };
+  handGroup.userData.mat = mat;
+  return handGroup;
 }
 
-const leftController = renderer.xr.getController(0);
-const leftHand = createBigGloveHand(true);
-leftController.add(leftHand.group);
-playerRig.add(leftController);
+const controllers = [];
+const handStates = [
+  { prevPos: new THREE.Vector3(), hasPrev: false, wasTouching: false, jumpCooldown: 0, mesh: null, inputSource: null },
+  { prevPos: new THREE.Vector3(), hasPrev: false, wasTouching: false, jumpCooldown: 0, mesh: null, inputSource: null }
+];
 
-const rightController = renderer.xr.getController(1);
-const rightHand = createBigGloveHand(false);
-rightController.add(rightHand.group);
-playerRig.add(rightController);
+for (let i = 0; i < 2; i++) {
+  const ctrl = renderer.xr.getController(i);
+  const handMesh = createBigGloveHand(i === 0);
+  ctrl.add(handMesh);
+  playerRig.add(ctrl);
+  controllers.push(ctrl);
+  handStates[i].mesh = handMesh;
 
-const armMat = new THREE.MeshStandardMaterial({ color: 0xd8dadf, roughness: 0.75 });
-const leftArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.125, 1.0, 10), armMat);
-const rightArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.125, 1.0, 10), armMat);
-playerRig.add(leftArmMesh, rightArmMesh);
+  ctrl.addEventListener('connected', (e) => {
+    handStates[i].inputSource = e.data;
+    initAudio();
+  });
+  ctrl.addEventListener('disconnected', () => {
+    handStates[i].inputSource = null;
+  });
 
-function updatePlayerBodyAndArms() {
-  const camDir = new THREE.Vector3();
-  camera.getWorldDirection(camDir);
-  const yaw = Math.atan2(camDir.x, camDir.z) - playerRig.rotation.y;
+  ctrl.addEventListener('selectstart', () => {
+    initAudio();
+    const handWorldPos = new THREE.Vector3();
+    ctrl.getWorldPosition(handWorldPos);
 
-  playerAvatar.root.position.set(
-    camera.position.x - Math.sin(yaw) * 0.14,
-    Math.max(0, camera.position.y - 0.85),
-    camera.position.z - Math.cos(yaw) * 0.14
-  );
-  playerAvatar.root.rotation.y = yaw;
-
-  const shoulderY = Math.max(0.2, camera.position.y - 0.24);
-  const leftShoulder = new THREE.Vector3(-0.21, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw - Math.PI)
-    .add(new THREE.Vector3(camera.position.x, shoulderY, camera.position.z));
-  const rightShoulder = new THREE.Vector3(0.21, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw - Math.PI)
-    .add(new THREE.Vector3(camera.position.x, shoulderY, camera.position.z));
-
-  const leftTarget = leftHand.group.localToWorld(new THREE.Vector3(0, 0, 0));
-  playerRig.worldToLocal(leftTarget);
-  leftArmMesh.position.lerpVectors(leftShoulder, leftTarget, 0.5);
-  leftArmMesh.scale.set(1, Math.max(0.1, leftShoulder.distanceTo(leftTarget)), 1);
-  leftArmMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3().subVectors(leftTarget, leftShoulder).normalize());
-
-  const rightTarget = rightHand.group.localToWorld(new THREE.Vector3(0, 0, 0));
-  playerRig.worldToLocal(rightTarget);
-  rightArmMesh.position.lerpVectors(rightShoulder, rightTarget, 0.5);
-  rightArmMesh.scale.set(1, Math.max(0.1, rightShoulder.distanceTo(rightTarget)), 1);
-  rightArmMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3().subVectors(rightTarget, rightShoulder).normalize());
-}
-
-// --- KALIBRACJA WYSOKOŚCI ---
-let calibrateCooldown = 0;
-
-function calibrateHeight() {
-  if (calibrateCooldown > 0) return;
-  calibrateCooldown = 0.4;
-
-  const leftY = leftController.position.y;
-  const rightY = rightController.position.y;
-  const targetHandY = Math.min(leftY, rightY);
-
-  heightOffset = HAND_RADIUS - targetHandY;
-  playerRig.position.y = heightOffset;
-  playerVelocity.set(0, 0, 0);
-
-  document.getElementById('vr-status').textContent = 'Skalibrowano wysokość (A/X)! (Offset: ' + heightOffset.toFixed(2) + 'm)';
-  playCustardSound(true);
-}
-
-function isHandEmpty(holder) {
-  if (backpackHeldBy === holder) return false;
-  return !bowls.some(b => b.userData.heldBy === holder);
-}
-
-function tryBuyBackpack(holder) {
-  if (!backpackPurchased && balance >= BACKPACK_COST) {
-    balance -= BACKPACK_COST;
-    backpackPurchased = true;
-    backpackHeldBy = holder;
-    playBuySound();
-    updateHUD();
-    return true;
-  }
-  return false;
-}
-
-// --- OBSŁUGA CHWYTANIA I ODKŁADANIA (TRIGGER / SELECT) ---
-function handleSelectStart(controller) {
-  initAudio();
-  if (!isHandEmpty(controller)) return;
-
-  const handPos = new THREE.Vector3();
-  controller.getWorldPosition(handPos);
-
-  if (handPos.distanceTo(backpackGroup.position) < 0.45) {
-    if (!backpackPurchased) {
-      tryBuyBackpack(controller);
-    } else if (!backpackHeldBy) {
-      backpackHeldBy = controller;
-      playCustardSound(true);
-    }
-    return;
-  }
-
-  for (const bowl of bowls) {
-    if (!bowl.userData.heldBy && !bowl.userData.inBackpack) {
-      if (handPos.distanceTo(bowl.position) < 0.4) {
-        bowl.userData.heldBy = controller;
-        playCustardSound(false);
-        break;
+    if (handWorldPos.distanceTo(backpackGroup.position) < 0.45) {
+      if (!backpackPurchased) {
+        if (balance >= BACKPACK_COST) {
+          balance -= BACKPACK_COST;
+          backpackPurchased = true;
+          backpackHeldBy = ctrl;
+          playBuySound();
+          updateHUD();
+        }
+      } else if (!backpackHeldBy) {
+        backpackHeldBy = ctrl;
+        playCustardSound(true);
       }
-    }
-  }
-}
-
-function handleSelectEnd(controller) {
-  const slotPos = new THREE.Vector3();
-  slotMesh.getWorldPosition(slotPos);
-
-  if (backpackHeldBy === controller) {
-    if (backpackGroup.position.distanceTo(slotPos) < 0.85 && backpackStoredBowls.length > 0) {
-      const count = backpackStoredBowls.length;
-      balance += count;
-      totalDelivered += count;
-      playCustardSound(true);
-      while (backpackStoredBowls.length > 0) {
-        const b = backpackStoredBowls.pop();
-        spawnBowlInForest(b);
-      }
-      updateHUD();
       return;
     }
-    backpackHeldBy = null;
-    backpackGroup.position.y = 0.22;
-    return;
+
+    const alreadyHolding = bowls.some(b => b.userData.heldBy === ctrl);
+    if (alreadyHolding) return;
+
+    for (const b of bowls) {
+      if (!b.userData.heldBy && !b.userData.inBackpack && b.visible) {
+        if (handWorldPos.distanceTo(b.position) < 0.42) {
+          b.userData.heldBy = ctrl;
+          playCustardSound(false);
+          break;
+        }
+      }
+    }
+  });
+
+  ctrl.addEventListener('selectend', () => {
+    for (const b of bowls) {
+      if (b.userData.heldBy === ctrl) {
+        b.userData.heldBy = null;
+        if (b.position.y < 0.08) b.position.y = 0.08;
+      }
+    }
+    if (backpackHeldBy === ctrl) {
+      backpackHeldBy = null;
+      if (backpackGroup.position.y < 0.22) backpackGroup.position.y = 0.22;
+    }
+  });
+}
+
+// --- FIZYKA RUCHU VR (NAPRAWIONY POJEDYNCZY SKOK BEZ PODSKAKIWANIA W MIEJSCU) ---
+let snapTurnCooldown = 0;
+let calibrateCooldown = 0;
+
+function updatePlayerMovement(dt) {
+  if (snapTurnCooldown > 0) snapTurnCooldown -= dt;
+  if (calibrateCooldown > 0) calibrateCooldown -= dt;
+
+  const isOnGround = playerRig.position.y <= heightOffset + 0.02;
+
+  for (let i = 0; i < 2; i++) {
+    const ctrl = controllers[i];
+    const state = handStates[i];
+    if (state.jumpCooldown > 0) state.jumpCooldown -= dt;
+
+    const worldPos = new THREE.Vector3();
+    ctrl.getWorldPosition(worldPos);
+
+    if (!state.hasPrev) {
+      state.prevPos.copy(worldPos);
+      state.hasPrev = true;
+      continue;
+    }
+
+    const handDelta = new THREE.Vector3().subVectors(worldPos, state.prevPos);
+    state.prevPos.copy(worldPos);
+
+    const isTouchingFloor = worldPos.y <= HAND_RADIUS + 0.03;
+
+    if (isTouchingFloor) {
+      state.mesh.userData.mat.color.setHex(0xff8833);
+
+      if (state.jumpCooldown <= 0 && isOnGround) {
+        const pushSpeed = -handDelta.y / Math.max(dt, 0.008);
+        if (pushSpeed > 0.65) {
+          playerVelocity.x = THREE.MathUtils.clamp((-handDelta.x / dt) * 1.15, -6.5, 6.5);
+          playerVelocity.z = THREE.MathUtils.clamp((-handDelta.z / dt) * 1.15, -6.5, 6.5);
+          playerVelocity.y = THREE.MathUtils.clamp(pushSpeed * 1.35, 3.2, 6.2);
+
+          state.jumpCooldown = 0.32;
+          handStates[1 - i].jumpCooldown = 0.32;
+        }
+      }
+    } else {
+      state.mesh.userData.mat.color.setHex(0xd8dadf);
+    }
+
+    state.wasTouching = isTouchingFloor;
+
+    const src = state.inputSource;
+    if (src && src.gamepad) {
+      const axes = src.gamepad.axes;
+      const buttons = src.gamepad.buttons;
+
+      if (i === 0 && axes.length >= 4) {
+        const moveX = axes[2];
+        const moveZ = axes[3];
+        if (Math.abs(moveX) > 0.15 || Math.abs(moveZ) > 0.15) {
+          const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
+          forward.y = 0;
+          forward.normalize();
+          const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+
+          playerRig.position.addScaledVector(forward, -moveZ * 3.8 * dt);
+          playerRig.position.addScaledVector(right, moveX * 3.8 * dt);
+        }
+      }
+
+      if (i === 1 && axes.length >= 4) {
+        const turnX = axes[2];
+        if (Math.abs(turnX) > 0.65 && snapTurnCooldown <= 0) {
+          playerRig.rotation.y -= Math.sign(turnX) * (Math.PI / 4);
+          snapTurnCooldown = 0.3;
+        }
+      }
+
+      if (buttons.length > 4 && buttons[4].pressed && calibrateCooldown <= 0) {
+        const camWorldY = camera.getWorldPosition(new THREE.Vector3()).y - playerRig.position.y;
+        heightOffset = 1.15 - camWorldY;
+        calibrateCooldown = 0.5;
+      }
+    }
   }
 
-  for (const bowl of bowls) {
-    if (bowl.userData.heldBy === controller) {
-      if (bowl.position.distanceTo(slotPos) < 0.85) {
-        balance += 1;
-        totalDelivered += 1;
-        playCustardSound(true);
-        spawnBowlInForest(bowl);
-        updateHUD();
-      } else {
-        bowl.userData.heldBy = null;
-        bowl.position.y = 0.08;
-      }
+  playerVelocity.y -= 14.5 * dt;
+  playerVelocity.x *= Math.pow(0.08, dt);
+  playerVelocity.z *= Math.pow(0.08, dt);
+
+  const nextPos = playerRig.position.clone().addScaledVector(playerVelocity, dt);
+
+  const playerBox = new THREE.Box3(
+    new THREE.Vector3(nextPos.x - 0.28, nextPos.y + 0.1, nextPos.z - 0.28),
+    new THREE.Vector3(nextPos.x + 0.28, nextPos.y + 1.5, nextPos.z + 0.28)
+  );
+  let hitWall = false;
+  for (const wall of wallColliders) {
+    if (playerBox.intersectsBox(wall)) {
+      hitWall = true;
       break;
     }
   }
+
+  if (!hitWall) {
+    playerRig.position.x = nextPos.x;
+    playerRig.position.z = nextPos.z;
+  } else {
+    playerVelocity.x = 0;
+    playerVelocity.z = 0;
+  }
+
+  playerRig.position.y = nextPos.y;
+
+  if (playerRig.position.y <= heightOffset) {
+    playerRig.position.y = heightOffset;
+    if (playerVelocity.y < 0) {
+      playerVelocity.y = 0;
+    }
+  }
 }
 
-leftController.addEventListener('selectstart', () => handleSelectStart(leftController));
-leftController.addEventListener('selectend', () => handleSelectEnd(leftController));
-rightController.addEventListener('selectstart', () => handleSelectStart(rightController));
-rightController.addEventListener('selectend', () => handleSelectEnd(rightController));
+// --- AKTUALIZACJA PRZEDMIOTÓW (KREMIKI, PLECAK, MASZYNA) ---
+const slotWorldPos = new THREE.Vector3();
 
-function updateHeldItems() {
+function updateItems() {
+  slotMesh.getWorldPosition(slotWorldPos);
+
   if (backpackHeldBy) {
     backpackHeldBy.getWorldPosition(backpackGroup.position);
     backpackHeldBy.getWorldQuaternion(backpackGroup.quaternion);
 
     if (backpackStoredBowls.length < BACKPACK_CAPACITY) {
-      for (const bowl of bowls) {
-        if (!bowl.userData.heldBy && !bowl.userData.inBackpack) {
-          if (backpackGroup.position.distanceTo(bowl.position) < 0.45) {
-            bowl.userData.inBackpack = true;
-            bowl.visible = false;
-            backpackStoredBowls.push(bowl);
+      for (const b of bowls) {
+        if (!b.userData.heldBy && !b.userData.inBackpack && b.visible) {
+          if (backpackGroup.position.distanceTo(b.position) < 0.45) {
+            b.userData.inBackpack = true;
+            b.visible = false;
+            backpackStoredBowls.push(b);
             playCustardSound(true);
             updateHUD();
             if (backpackStoredBowls.length >= BACKPACK_CAPACITY) break;
@@ -1181,115 +1197,39 @@ function updateHeldItems() {
         }
       }
     }
+
+    if (backpackStoredBowls.length > 0 && backpackGroup.position.distanceTo(slotWorldPos) < 0.75) {
+      const count = backpackStoredBowls.length;
+      while (backpackStoredBowls.length > 0) {
+        const deliveredBowl = backpackStoredBowls.pop();
+        spawnBowlInForest(deliveredBowl);
+      }
+      balance += count;
+      totalDelivered += count;
+      playBuySound();
+      updateHUD();
+    }
   }
 
-  for (const bowl of bowls) {
-    if (bowl.userData.heldBy) {
-      bowl.userData.heldBy.getWorldPosition(bowl.position);
-      bowl.userData.heldBy.getWorldQuaternion(bowl.quaternion);
+  for (const b of bowls) {
+    if (b.userData.heldBy) {
+      b.userData.heldBy.getWorldPosition(b.position);
+      b.userData.heldBy.getWorldQuaternion(b.quaternion);
+
+      if (b.position.distanceTo(slotWorldPos) < 0.7) {
+        b.userData.heldBy = null;
+        balance += 1;
+        totalDelivered += 1;
+        playCustardSound(true);
+        spawnBowlInForest(b);
+        updateHUD();
+      }
     }
   }
 }
 
-// --- PORUSZANIE SIĘ I SKAKANIE (GORILLA LOCOMOTION + GAŁKI VR) ---
+// --- GŁÓWNA PĘTLA RENDEROWANIA ---
 const clock = new THREE.Clock();
-const prevLeftHandPos = new THREE.Vector3();
-const prevRightHandPos = new THREE.Vector3();
-let snapTurnCooldown = 0;
-
-function updateLocomotion(dt) {
-  const session = renderer.xr.getSession();
-  const isGrounded = playerRig.position.y <= heightOffset + 0.02;
-
-  const hands = [
-    { ctrl: leftController, hand: leftHand, prev: prevLeftHandPos },
-    { ctrl: rightController, hand: rightHand, prev: prevRightHandPos }
-  ];
-
-  for (const h of hands) {
-    const currentPos = new THREE.Vector3();
-    h.ctrl.getWorldPosition(currentPos);
-
-    if (h.prev.lengthSq() > 0) {
-      const handVel = new THREE.Vector3().subVectors(currentPos, h.prev).divideScalar(Math.max(dt, 0.001));
-
-      if (currentPos.y <= HAND_RADIUS + 0.03) {
-        h.hand.mat.color.setHex(0xff8800);
-        if (handVel.y < -0.25 || handVel.length() > 1.0) {
-          playerVelocity.x -= handVel.x * 0.5;
-          playerVelocity.z -= handVel.z * 0.5;
-          if (isGrounded && handVel.y < -0.35) {
-            playerVelocity.y = Math.min(5.5, -handVel.y * 1.2);
-          }
-        }
-      } else {
-        h.hand.mat.color.setHex(0xd8dadf);
-      }
-    }
-    h.prev.copy(currentPos);
-  }
-
-  if (session) {
-    for (const source of session.inputSources) {
-      if (!source.gamepad) continue;
-      const axes = source.gamepad.axes;
-      const buttons = source.gamepad.buttons;
-
-      if ((buttons[4] && buttons[4].pressed) || (buttons[5] && buttons[5].pressed)) {
-        calibrateHeight();
-      }
-
-      if (source.handedness === 'left' && axes.length >= 4) {
-        const moveX = axes[2];
-        const moveZ = axes[3];
-        if (Math.abs(moveX) > 0.15 || Math.abs(moveZ) > 0.15) {
-          const forward = new THREE.Vector3();
-          camera.getWorldDirection(forward);
-          forward.y = 0;
-          forward.normalize();
-          const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
-
-          playerRig.position.addScaledVector(forward, -moveZ * 4.0 * dt);
-          playerRig.position.addScaledVector(right, moveX * 4.0 * dt);
-        }
-      }
-
-      if (source.handedness === 'right' && axes.length >= 4 && snapTurnCooldown <= 0) {
-        if (Math.abs(axes[2]) > 0.7) {
-          playerRig.rotation.y -= Math.sign(axes[2]) * (Math.PI / 4);
-          snapTurnCooldown = 0.3;
-        }
-      }
-    }
-  }
-
-  playerVelocity.y -= 9.81 * dt;
-  playerRig.position.addScaledVector(playerVelocity, dt);
-
-  if (playerRig.position.y < heightOffset) {
-    playerRig.position.y = heightOffset;
-    playerVelocity.y = 0;
-    playerVelocity.x *= 0.85;
-    playerVelocity.z *= 0.85;
-  }
-
-  const playerBox = new THREE.Box3().setFromCenterAndSize(
-    new THREE.Vector3(playerRig.position.x, playerRig.position.y + 0.8, playerRig.position.z),
-    new THREE.Vector3(0.55, 1.5, 0.55)
-  );
-  for (const wallBox of wallColliders) {
-    if (playerBox.intersectsBox(wallBox)) {
-      const center = new THREE.Vector3();
-      wallBox.getCenter(center);
-      const pushDir = new THREE.Vector3().subVectors(playerRig.position, center);
-      pushDir.y = 0;
-      if (pushDir.lengthSq() > 0.0001) {
-        pushDir.normalize();
-        playerRig.position.addScaledVector(pushDir, 0.08);
-      }
-    }
-  }
-}
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -1297,21 +1237,17 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-// --- GŁÓWNA PĘTLA RENDEROWANIA ---
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
-  if (calibrateCooldown > 0) calibrateCooldown -= dt;
-  if (snapTurnCooldown > 0) snapTurnCooldown -= dt;
 
   if (enemyMixer) {
     enemyMixer.update(dt);
     groundEnemyModel();
   }
 
+  updatePlayerMovement(dt);
+  updateItems();
   updateEnemyAI(dt);
-  updateLocomotion(dt);
-  updateHeldItems();
-  updatePlayerBodyAndArms();
 
   if (!renderer.xr.isPresenting) {
     controls.update();
