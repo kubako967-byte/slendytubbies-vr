@@ -896,7 +896,7 @@ function applyPlayerObjBody(obj) {
           let y = pos.getY(i);
           let z = pos.getZ(i);
 
-          // Wyraźnie mniejszy brzuch i węższy tułów
+          // Węższy tułów i płaski brzuch
           if (Math.abs(x) <= 0.255) {
             x *= 0.65;
             z *= 0.58;
@@ -938,7 +938,6 @@ function applyPlayerObjBody(obj) {
   const center = new THREE.Vector3();
   scaledBox.getCenter(center);
 
-  // Środek i góra modelu wyrównane do (0,0,0) - wysokość reguluje bezpośrednio playerAvatar.root
   obj.position.set(-center.x, -scaledBox.max.y, -center.z - 0.04);
 
   playerBodyModelHolder.clear();
@@ -1126,21 +1125,6 @@ function resolveWallCollisions(pos) {
 }
 
 function updateVRPlayer(dt) {
-  playerRig.updateMatrixWorld(true);
-
-  const xrCam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera;
-  const headWorldPos = new THREE.Vector3();
-  const headWorldQuat = new THREE.Quaternion();
-  xrCam.getWorldPosition(headWorldPos);
-  xrCam.getWorldQuaternion(headWorldQuat);
-
-  // Przyczepienie brzucha bezpośrednio do głowy gracza w przestrzeni lokalnej playerRig
-  const headLocalPos = playerRig.worldToLocal(headWorldPos.clone());
-  const headEuler = new THREE.Euler().setFromQuaternion(headWorldQuat, 'YXZ');
-
-  playerAvatar.root.position.set(headLocalPos.x, headLocalPos.y - 0.16, headLocalPos.z);
-  playerAvatar.root.rotation.y = headEuler.y - playerRig.rotation.y;
-
   const session = renderer.xr.getSession();
   if (session) {
     let anyCalibratePressed = false;
@@ -1176,7 +1160,6 @@ function updateVRPlayer(dt) {
     const controller = controllers[i];
     const handMesh = handMeshes[i];
 
-    // Lokalna pozycja dłoni względem playerRig (niezależna od ruchu samego playerRig, dzięki czemu nie wywołuje pętli skoków!)
     const handLocalPos = controller.position.clone();
     const handWorldY = playerRig.position.y + handLocalPos.y;
 
@@ -1196,31 +1179,18 @@ function updateVRPlayer(dt) {
 
     prevHandLocalPos[i].copy(handLocalPos);
     wasHandOnGround[i] = isTouchingGround;
-
-    // Aktualizacja geometrii ramion (bark -> łokieć -> dłoń)
-    const shoulderOffset = new THREE.Vector3((i === 0 ? -0.15 : 0.15), -0.14, 0);
-    shoulderOffset.applyAxisAngle(worldUp, playerAvatar.root.rotation.y);
-    const shoulderPos = playerAvatar.root.position.clone().add(shoulderOffset);
-    const elbowPos = shoulderPos.clone().lerp(handLocalPos, 0.5).add(new THREE.Vector3(i === 0 ? -0.06 : 0.06, -0.05, -0.06));
-
-    updateArmSegment(playerArms[i].upperArm, shoulderPos, elbowPos);
-    playerArms[i].elbowJoint.position.copy(elbowPos);
-    updateArmSegment(playerArms[i].foreArm, elbowPos, handLocalPos);
   }
 
   const isGrounded = playerRig.position.y <= heightOffset + 0.015;
 
   if (handsOnGroundCount > 0) {
-    // Obracamy lokalny ruch rąk zgodnie z obrotem gracza (playerRig.rotation.y)
     const worldPushVel = localPushImpulse
       .divideScalar(Math.max(dt, 0.012))
       .applyAxisAngle(worldUp, playerRig.rotation.y);
 
-    // Płynne chodzenie poziome
     playerVelocity.x = THREE.MathUtils.lerp(playerVelocity.x, worldPushVel.x * 1.15, 0.45);
     playerVelocity.z = THREE.MathUtils.lerp(playerVelocity.z, worldPushVel.z * 1.15, 0.45);
 
-    // Skok wyzwalany TYLKO przy wyraźnym uderzeniu w ziemię (prędkość > 1.25 m/s), gdy gracz stoi na ziemi i minął cooldown
     if (isGrounded && jumpCooldown <= 0 && worldPushVel.y > 1.25) {
       playerVelocity.y = Math.min(worldPushVel.y * 1.05, 7.2);
       jumpCooldown = 0.4;
@@ -1241,7 +1211,31 @@ function updateVRPlayer(dt) {
   }
 
   resolveWallCollisions(playerRig.position);
+
+  // KLUCZOWA POPRAWKA: Aktualizujemy macierze PO ruchu playerRig,
+  // a pozycję głowy pobieramy z samego obiektu camera (a nie z ArrayCamera, która w Three.js bywa niezaktualizowana o parenta!)
   playerRig.updateMatrixWorld(true);
+  camera.updateMatrixWorld(true);
+
+  const headLocalPos = camera.position;
+  const headEuler = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
+
+  // Tułów jest przyczepiony bezpośrednio do lokalnej pozycji kamery wewnątrz playerRig
+  playerAvatar.root.position.set(headLocalPos.x, headLocalPos.y - 0.16, headLocalPos.z);
+  playerAvatar.root.rotation.y = headEuler.y;
+
+  // Aktualizacja ramion względem nowej pozycji ciała i kontrolerów
+  for (let i = 0; i < 2; i++) {
+    const handLocalPos = controllers[i].position;
+    const shoulderOffset = new THREE.Vector3((i === 0 ? -0.15 : 0.15), -0.14, 0);
+    shoulderOffset.applyAxisAngle(worldUp, playerAvatar.root.rotation.y);
+    const shoulderPos = playerAvatar.root.position.clone().add(shoulderOffset);
+    const elbowPos = shoulderPos.clone().lerp(handLocalPos, 0.5).add(new THREE.Vector3(i === 0 ? -0.06 : 0.06, -0.05, -0.06));
+
+    updateArmSegment(playerArms[i].upperArm, shoulderPos, elbowPos);
+    playerArms[i].elbowJoint.position.copy(elbowPos);
+    updateArmSegment(playerArms[i].foreArm, elbowPos, handLocalPos);
+  }
 }
 
 // --- AKTUALIZACJA PRZEDMIOTÓW (PLECAK, KREMIKI, MASZYNA) ---
