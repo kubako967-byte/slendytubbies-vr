@@ -655,7 +655,7 @@ function createLeglessTeletubbyCharacter(isPlayerAvatar) {
   const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.6 });
   const tvMat = new THREE.MeshStandardMaterial({ color: 0x8a929a, emissive: 0x22262a, roughness: 0.3, metalness: 0.2 });
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0x050505 });
-  const bodyScale = isPlayerAvatar ? 0.78 : 1.0;
+  const bodyScale = isPlayerAvatar ? 0.56 : 1.0;
 
   const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24 * bodyScale, 0.33 * bodyScale, 0.64 * bodyScale, 14), suitMat);
   torso.position.y = isPlayerAvatar ? -0.32 * bodyScale : 0.32 * bodyScale;
@@ -869,9 +869,9 @@ function updateEnemyAI(dt) {
 
 // --- GRACZ VR, KONTROLERY I CAŁE RĘCE ---
 let heightOffset = 0;
-const BODY_NECK_OFFSET_Y = 0.25;
+const BODY_NECK_OFFSET_Y = 0.26;
 const HEIGHT_ADJUST_STEP = 0.04;
-const HAND_RADIUS = 0.18;
+const HAND_RADIUS = 0.14;
 const playerRig = new THREE.Group();
 const playerVelocity = new THREE.Vector3();
 playerRig.position.set(0, 0, 1.5);
@@ -927,7 +927,8 @@ function applyPlayerObjBody(obj) {
   const size = new THREE.Vector3();
   box.getSize(size);
   if (size.y > 0) {
-    const scale = 0.72 / size.y;
+    // Mniejsze, kompaktowe ciało gracza (0.50 m wysokości)
+    const scale = 0.50 / size.y;
     obj.scale.set(scale, scale, scale);
   }
 
@@ -936,6 +937,7 @@ function applyPlayerObjBody(obj) {
   const center = new THREE.Vector3();
   scaledBox.getCenter(center);
 
+  // Ustawiamy środek i górę modelu na (0,0,0), żeby wisiał idealnie pod szyją
   obj.position.set(-center.x, -scaledBox.max.y, -center.z);
 
   playerBodyModelHolder.clear();
@@ -979,8 +981,8 @@ function createBigGloveHand(isLeft) {
   palm.scale.set(0.95, 0.85, 1.15);
   handGroup.add(palm);
 
-  const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.08, 6, 8), mat);
-  thumb.position.set(isLeft ? 0.14 : -0.14, -0.02, -0.04);
+  const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.038, 0.065, 6, 8), mat);
+  thumb.position.set(isLeft ? 0.11 : -0.11, -0.015, -0.03);
   thumb.rotation.z = isLeft ? -0.6 : 0.6;
   handGroup.add(thumb);
 
@@ -993,9 +995,9 @@ const playerArms = [];
 
 function createFullArm() {
   const armGroup = new THREE.Group();
-  const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 1, 12), armMat);
-  const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 12), armMat);
-  const foreArm = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.095, 1, 12), armMat);
+  const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 1, 12), armMat);
+  const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.065, 12, 12), armMat);
+  const foreArm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 1, 12), armMat);
   armGroup.add(upperArm, elbowJoint, foreArm);
   playerRig.add(armGroup);
   return { group: armGroup, upperArm, elbowJoint, foreArm };
@@ -1096,11 +1098,17 @@ function updateArmSegment(mesh, startPos, endPos) {
   mesh.quaternion.setFromUnitVectors(_upVec, dir.normalize());
 }
 
-function resolveWallCollisions(pos) {
-  const playerRadius = 0.32;
+// Dopasowane, szczelne hitboxy gracza względem faktycznej pozycji głowy i ciała w świecie
+const _headWorldPos = new THREE.Vector3();
+function resolveWallCollisions(rigPos) {
+  camera.getWorldPosition(_headWorldPos);
+  const playerRadius = 0.25;
+  const bodyBottomY = Math.max(0.0, _headWorldPos.y - 0.85);
+  const bodyTopY = Math.max(bodyBottomY + 0.9, _headWorldPos.y + 0.18);
+
   const playerBox = new THREE.Box3(
-    new THREE.Vector3(pos.x - playerRadius, 0.0, pos.z - playerRadius),
-    new THREE.Vector3(pos.x + playerRadius, 2.2, pos.z + playerRadius)
+    new THREE.Vector3(_headWorldPos.x - playerRadius, bodyBottomY, _headWorldPos.z - playerRadius),
+    new THREE.Vector3(_headWorldPos.x + playerRadius, bodyTopY, _headWorldPos.z + playerRadius)
   );
 
   for (const wall of wallColliders) {
@@ -1111,13 +1119,20 @@ function resolveWallCollisions(pos) {
       const overlapZ2 = wall.max.z - playerBox.min.z;
       const minOverlap = Math.min(overlapX1, overlapX2, overlapZ1, overlapZ2);
 
-      if (minOverlap === overlapX1) pos.x -= overlapX1;
-      else if (minOverlap === overlapX2) pos.x += overlapX2;
-      else if (minOverlap === overlapZ1) pos.z -= overlapZ1;
-      else if (minOverlap === overlapZ2) pos.z += overlapZ2;
+      let dx = 0;
+      let dz = 0;
+      if (minOverlap === overlapX1) dx = -overlapX1;
+      else if (minOverlap === overlapX2) dx = overlapX2;
+      else if (minOverlap === overlapZ1) dz = -overlapZ1;
+      else if (minOverlap === overlapZ2) dz = overlapZ2;
 
-      playerBox.min.set(pos.x - playerRadius, 0.0, pos.z - playerRadius);
-      playerBox.max.set(pos.x + playerRadius, 2.2, pos.z + playerRadius);
+      rigPos.x += dx;
+      rigPos.z += dz;
+      _headWorldPos.x += dx;
+      _headWorldPos.z += dz;
+
+      playerBox.min.set(_headWorldPos.x - playerRadius, bodyBottomY, _headWorldPos.z - playerRadius);
+      playerBox.max.set(_headWorldPos.x + playerRadius, bodyTopY, _headWorldPos.z + playerRadius);
     }
   }
 }
@@ -1126,7 +1141,7 @@ function updateVRPlayer(dt) {
   const session = renderer.xr.getSession();
   if (snapTurnCooldown > 0) snapTurnCooldown -= dt;
 
-  // Obsługa przycisków i gałek kontrolerów VR
+  // Obsługa przycisków i gałek kontrolerów VR (stary sposób kalibracji wysokości: heightOffset)
   if (session) {
     for (const source of session.inputSources) {
       if (!source.gamepad) continue;
@@ -1141,10 +1156,11 @@ function updateVRPlayer(dt) {
         }
       }
 
-      // Przycisk A (prawy kontroler, buttons[4]) – podniesienie wysokości
-      // Przycisk X (lewy kontroler, buttons[4]) lub B/Y (buttons[5]) – obniżenie wysokości
+      // Przycisk A (prawy kontroler, buttons[4]) – wyżej
+      // Przycisk X (lewy kontroler, buttons[4]) lub B/Y (buttons[5]) – niżej
       const primaryPressed = gp.buttons[4]?.pressed;
       const secondaryPressed = gp.buttons[5]?.pressed;
+      let prevOffset = heightOffset;
 
       if (primaryPressed) {
         if (source.handedness === 'left') {
@@ -1156,12 +1172,15 @@ function updateVRPlayer(dt) {
       if (secondaryPressed) {
         heightOffset -= HEIGHT_ADJUST_STEP;
       }
-      // Zakres kalibracji wysokości (nie pozwala spaść głową pod ziemię)
-      heightOffset = THREE.MathUtils.clamp(heightOffset, -0.55, 1.8);
+
+      heightOffset = THREE.MathUtils.clamp(heightOffset, -1.2, 2.5);
+      if (heightOffset !== prevOffset) {
+        playerRig.position.y += (heightOffset - prevOffset);
+      }
     }
   }
 
-  // Aktualizacja pozycji awatara ciała pod szyją gracza
+  // Aktualizacja pozycji mniejszego awatara ciała pod szyją gracza
   const headEuler = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
   playerAvatar.root.position.set(
     camera.position.x,
@@ -1170,9 +1189,7 @@ function updateVRPlayer(dt) {
   );
   playerAvatar.root.rotation.y = headEuler.y;
 
-  // Fizyka poruszania się rękami (Gorilla Tag locomotion)
-  // Poziom ziemi w świecie jest zawsze na y = 0.0 (niezależnie od kalibracji wysokości!)
-  const GROUND_Y = 0.0;
+  // Stary sposób poruszania się rękami (próg ziemi względem heightOffset)
   let anyHandTouchingGround = false;
   const pushImpulse = new THREE.Vector3();
 
@@ -1184,24 +1201,17 @@ function updateVRPlayer(dt) {
 
     if (state.hasPrev && dt > 0) {
       const handDelta = new THREE.Vector3().subVectors(worldHandPos, state.prevWorldPos);
+      const groundLevel = heightOffset + HAND_RADIUS;
 
-      // Kolizja dłoni z ziemią (y = 0)
-      if (worldHandPos.y <= GROUND_Y + HAND_RADIUS) {
+      if (worldHandPos.y <= groundLevel) {
         anyHandTouchingGround = true;
         state.handMesh.userData.mat.color.setHex(0xff8822);
 
-        // Wypchnięcie gracza w górę, jeśli dłoń weszła głębiej pod podłogę (zapobiega noclipowi przez ziemię)
-        const penetration = (GROUND_Y + HAND_RADIUS) - worldHandPos.y;
-        if (penetration > 0.02) {
-          playerRig.position.y += penetration * 0.5;
-          if (playerVelocity.y < 0) playerVelocity.y = 0;
-        }
-
         const vel = handDelta.clone().divideScalar(dt);
-        if (vel.y < -0.1 || vel.length() > 0.25) {
-          pushImpulse.x -= vel.x * 0.58;
-          pushImpulse.y -= vel.y * 0.72;
-          pushImpulse.z -= vel.z * 0.58;
+        if (vel.y < -0.15 || vel.length() > 0.35) {
+          pushImpulse.x -= vel.x * 0.55;
+          pushImpulse.y -= vel.y * 0.65;
+          pushImpulse.z -= vel.z * 0.55;
         }
       } else {
         state.handMesh.userData.mat.color.setHex(0xd8dadf);
@@ -1211,16 +1221,16 @@ function updateVRPlayer(dt) {
     state.prevWorldPos.copy(worldHandPos);
     state.hasPrev = true;
 
-    // Rysowanie ramion między barkami tułowia a kontrolerami
+    // Rysowanie rąk dopasowanych do mniejszego ciała
     const sideSign = (i === 0) ? -1 : 1;
-    const shoulderLocal = new THREE.Vector3(sideSign * 0.24, -0.10, 0.02)
+    const shoulderLocal = new THREE.Vector3(sideSign * 0.18, -0.07, 0.015)
       .applyAxisAngle(_upVec, headEuler.y)
       .add(playerAvatar.root.position);
 
     const handLocal = ctrl.position.clone();
     const elbowLocal = new THREE.Vector3().lerpVectors(shoulderLocal, handLocal, 0.5);
-    elbowLocal.y -= 0.08;
-    elbowLocal.x += sideSign * 0.05;
+    elbowLocal.y -= 0.06;
+    elbowLocal.x += sideSign * 0.04;
 
     updateArmSegment(playerArms[i].upperArm, shoulderLocal, elbowLocal);
     playerArms[i].elbowJoint.position.copy(elbowLocal);
@@ -1228,7 +1238,7 @@ function updateVRPlayer(dt) {
   }
 
   if (anyHandTouchingGround && pushImpulse.length() > 0.1) {
-    playerVelocity.lerp(pushImpulse.clampLength(0, 9.0), 0.5);
+    playerVelocity.lerp(pushImpulse.clampLength(0, 8.5), 0.45);
   }
 
   // Grawitacja i opór powietrza
@@ -1238,12 +1248,12 @@ function updateVRPlayer(dt) {
 
   playerRig.position.addScaledVector(playerVelocity, dt);
 
-  // Podłoga gracza opiera się na heightOffset (kalibracja wzrostu), ale dłonie zawsze dotykają ziemi na y = 0
   if (playerRig.position.y <= heightOffset) {
     playerRig.position.y = heightOffset;
     if (playerVelocity.y < 0) playerVelocity.y = 0;
   }
 
+  playerRig.updateMatrixWorld(true);
   resolveWallCollisions(playerRig.position);
 
   // Aktualizacja trzymanych przedmiotów, plecaka i wrzucania do maszyny
