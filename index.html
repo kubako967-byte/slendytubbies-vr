@@ -1,0 +1,1233 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bunkier Kremików VR - Slendytubbies 3 Edition</title>
+<style>
+  body {
+    margin: 0;
+    overflow: hidden;
+    background-color: #030208;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    color: #e0e0e0;
+  }
+  #loading-screen {
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(circle at center, #140b29 0%, #030208 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    transition: opacity 0.5s ease;
+  }
+  #loading-screen h2 {
+    color: #c47aff;
+    margin-bottom: 12px;
+    font-size: 26px;
+  }
+  #progress-container {
+    width: 320px;
+    height: 12px;
+    background: #1a112b;
+    border-radius: 6px;
+    overflow: hidden;
+    border: 1px solid #593385;
+  }
+  #progress-bar {
+    width: 10%;
+    height: 100%;
+    background: linear-gradient(90deg, #8c44ff, #ff66cc);
+    transition: width 0.25s ease;
+  }
+  #loading-text {
+    margin-top: 10px;
+    font-size: 13px;
+    color: #a899c2;
+  }
+  #ui-overlay {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    background: rgba(10, 7, 18, 0.88);
+    padding: 18px;
+    border-radius: 10px;
+    border: 1px solid #593385;
+    max-width: 410px;
+    pointer-events: none;
+    z-index: 10;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.7);
+  }
+  h1 { margin: 0 0 8px 0; font-size: 21px; color: #c47aff; }
+  p, li { font-size: 13px; line-height: 1.45; }
+  ul { padding-left: 18px; margin: 8px 0; }
+  #score-board { margin-top: 10px; font-size: 17px; font-weight: bold; color: #ff66cc; }
+  #money-board { margin-top: 4px; font-size: 18px; font-weight: bold; color: #4dff88; }
+  #backpack-board { margin-top: 4px; font-size: 14px; font-weight: bold; color: #ffbb33; }
+  #alert-box { margin-top: 6px; font-size: 15px; font-weight: bold; color: #ff3333; min-height: 20px; }
+  #vr-status { margin-top: 6px; font-size: 12px; color: #7ce38b; }
+</style>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+
+<div id="loading-screen">
+  <h2>Bunkier Kremików VR</h2>
+  <div id="progress-container"><div id="progress-bar"></div></div>
+  <div id="loading-text">Inicjalizacja silnika 3D...</div>
+</div>
+
+<div id="ui-overlay">
+  <h1>Bunkier Kremików VR</h1>
+  <p>Noc w dolinie Mainland. Załóż gogle VR (kliknij <b>ENTER VR</b> na dole ekranu), zbieraj <b>kremiki</b> i wrzucaj do maszyny w bunkrze (<b>1 kremik = 1 $</b>). Za <b>10 $</b> kupisz <b>Plecak</b> na stoisku w bunkrze!</p>
+  <ul>
+    <li><b>Ręka vs Plecak:</b> W ręce mieścisz tylko <b>1 kremik</b>. Trzymając <b>Plecak</b> w ręce i dotykając nim kremików, zbierasz do <b>5 sztuk</b> naraz!</li>
+    <li><b>Poruszanie (VR):</b> Dotknij ziemi rękami (zmienią kolor na pomarańczowy) i odpychaj się / ciągnij, albo użyj <b>lewej gałki</b>.</li>
+    <li><b>Chwytanie (VR):</b> <b>Spust (Trigger)</b> – chwyć kremik lub kup/chwyć plecak przy stoisku.</li>
+    <li><b>Obrót i kalibracja (VR):</b> <b>Prawa gałka</b> – obrót skokowy. <b>Przycisk A / X</b> – kalibracja wysokości.</li>
+  </ul>
+  <div id="money-board">Saldo: 0 $</div>
+  <div id="score-board">Oddane kremiki: 0</div>
+  <div id="backpack-board">Plecak: Nie kupiono (Koszt: 10 $)</div>
+  <div id="alert-box"></div>
+  <div id="vr-status">Ładowanie bunkra, doliny i modeli 3D...</div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { VRButton } from 'three/addons/webxr/VRButton.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const progressBar = document.getElementById('progress-bar');
+const loadingText = document.getElementById('loading-text');
+
+function setProgress(pct, text) {
+  progressBar.style.width = pct + '%';
+  loadingText.textContent = text;
+}
+
+setProgress(20, 'Konfiguracja dźwięku i sceny VR...');
+
+// --- SYSTEM DŹWIĘKU ---
+let audioCtx = null;
+let isAudioStarted = false;
+let screamCooldown = 0;
+
+function initAudio() {
+  if (isAudioStarted) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  isAudioStarted = true;
+
+  const osc1 = audioCtx.createOscillator();
+  const osc2 = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc1.type = 'sawtooth';
+  osc2.type = 'triangle';
+  osc1.frequency.value = 38;
+  osc2.frequency.value = 40.5;
+
+  const filter = audioCtx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = 130;
+  gain.gain.value = 0.15;
+
+  osc1.connect(filter);
+  osc2.connect(filter);
+  filter.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc1.start();
+  osc2.start();
+}
+
+function playScreamSound() {
+  if (!audioCtx || screamCooldown > 0) return;
+  screamCooldown = 5.0;
+  const now = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(1020, now);
+  osc.frequency.exponentialRampToValueAtTime(320, now + 1.4);
+  gain.gain.setValueAtTime(0.35, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 1.5);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start(now);
+  osc.stop(now + 1.5);
+}
+
+function playCustardSound(highPitch = false) {
+  if (!audioCtx) return;
+  const now = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(highPitch ? 580 : 340, now);
+  osc.frequency.exponentialRampToValueAtTime(highPitch ? 980 : 560, now + 0.22);
+  gain.gain.setValueAtTime(0.25, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start(now);
+  osc.stop(now + 0.25);
+}
+
+function playBuySound() {
+  if (!audioCtx) return;
+  const now = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(440, now);
+  osc.frequency.setValueAtTime(660, now + 0.12);
+  osc.frequency.setValueAtTime(880, now + 0.24);
+  gain.gain.setValueAtTime(0.3, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start(now);
+  osc.stop(now + 0.45);
+}
+
+// --- SCENA, KAMERA I RENDERER WEBXR ---
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x060310);
+scene.fog = new THREE.FogExp2(0x080416, 0.038);
+
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 140);
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.xr.enabled = true;
+renderer.xr.setReferenceSpaceType('local-floor');
+document.body.appendChild(renderer.domElement);
+
+const vrBtn = VRButton.createButton(renderer);
+vrBtn.addEventListener('click', initAudio);
+document.body.appendChild(vrBtn);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.target.set(0, 1.15, 0);
+
+// --- OŚWIETLENIE I NIEBO ---
+scene.add(new THREE.AmbientLight(0x2a1f4a, 1.4));
+const moonLight = new THREE.DirectionalLight(0x8c6eff, 0.95);
+moonLight.position.set(25, 45, 20);
+scene.add(moonLight);
+
+const moonMesh = new THREE.Mesh(
+  new THREE.SphereGeometry(5, 16, 16),
+  new THREE.MeshBasicMaterial({ color: 0xe2d4ff, fog: false })
+);
+moonMesh.position.set(45, 75, -75);
+scene.add(moonMesh);
+
+const starsGeo = new THREE.BufferGeometry();
+const starVertices = [];
+for (let i = 0; i < 250; i++) {
+  starVertices.push((Math.random() - 0.5) * 240, 30 + Math.random() * 80, (Math.random() - 0.5) * 240);
+}
+starsGeo.setAttribute('position', new THREE.Float32BufferAttribute(starVertices, 3));
+scene.add(new THREE.Points(starsGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.45, fog: false })));
+
+setProgress(45, 'Budowanie doliny Mainland i bunkra...');
+
+// --- TEREN I DOLINA MAINLAND ---
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(240, 240),
+  new THREE.MeshStandardMaterial({ color: 0x0d1711, roughness: 0.95 })
+);
+ground.rotation.x = -Math.PI / 2;
+scene.add(ground);
+
+const pathMat = new THREE.MeshStandardMaterial({ color: 0x1e1815, roughness: 1.0 });
+const mainPath = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 65), pathMat);
+mainPath.rotation.x = -Math.PI / 2;
+mainPath.position.set(0, 0.01, 35);
+scene.add(mainPath);
+
+const crossPath = new THREE.Mesh(new THREE.PlaneGeometry(80, 2.8), pathMat);
+crossPath.rotation.x = -Math.PI / 2;
+crossPath.position.set(0, 0.01, 22);
+scene.add(crossPath);
+
+const hillMat = new THREE.MeshStandardMaterial({ color: 0x0a110e, roughness: 1.0 });
+const hillGeo = new THREE.ConeGeometry(22, 18, 7);
+for (let i = 0; i < 20; i++) {
+  const angle = (i / 20) * Math.PI * 2;
+  const dist = 78 + Math.random() * 12;
+  const hill = new THREE.Mesh(hillGeo, hillMat);
+  hill.position.set(Math.cos(angle) * dist, 7, Math.sin(angle) * dist);
+  scene.add(hill);
+}
+
+// --- BUNKIER ---
+const BUNKER_BOUNDS = { minX: -4.2, maxX: 4.2, minZ: -4.2, maxZ: 4.2 };
+const obstacles = [];
+const wallColliders = [];
+const concreteMat = new THREE.MeshStandardMaterial({ color: 0x353840, roughness: 0.85 });
+const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x1b1d22, roughness: 0.6, metalness: 0.4 });
+const floorTileMat = new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 0.7 });
+
+const bunkerFloor = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.06, 8.6), floorTileMat);
+bunkerFloor.position.set(0, 0.02, 0);
+scene.add(bunkerFloor);
+
+function createBunkerWall(w, h, d, x, y, z, mat = concreteMat, addCollider = true) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  mesh.position.set(x, y, z);
+  scene.add(mesh);
+  obstacles.push(mesh);
+  if (addCollider) {
+    const box = new THREE.Box3(
+      new THREE.Vector3(x - w / 2, y - h / 2, z - d / 2),
+      new THREE.Vector3(x + w / 2, y + h / 2, z + d / 2)
+    );
+    wallColliders.push(box);
+  }
+  return mesh;
+}
+
+createBunkerWall(8.6, 3.6, 0.5, 0, 1.8, -4.2);
+createBunkerWall(0.5, 3.6, 8.6, -4.2, 1.8, 0);
+createBunkerWall(0.5, 3.6, 8.6, 4.2, 1.8, 0);
+createBunkerWall(2.8, 3.6, 0.5, -2.9, 1.8, 4.2);
+createBunkerWall(2.8, 3.6, 0.5, 2.9, 1.8, 4.2);
+createBunkerWall(3.0, 0.9, 0.5, 0, 3.15, 4.2, concreteMat, false);
+createBunkerWall(9.0, 0.4, 9.0, 0, 3.7, 0, darkMetalMat, false);
+
+const pillarPositions = [
+  [-4.1, -4.1], [4.1, -4.1], [-4.1, 4.1], [4.1, 4.1], [-1.55, 4.15], [1.55, 4.15]
+];
+pillarPositions.forEach(p => createBunkerWall(0.55, 3.6, 0.55, p[0], 1.8, p[1], darkMetalMat, false));
+
+const interiorLight = new THREE.PointLight(0xffaa55, 2.8, 12);
+interiorLight.position.set(0, 3.1, 0);
+scene.add(interiorLight);
+
+const lampMesh = new THREE.Mesh(
+  new THREE.BoxGeometry(1.2, 0.25, 0.25),
+  new THREE.MeshStandardMaterial({ color: 0xff2200, emissive: 0xff2200, emissiveIntensity: 2 })
+);
+lampMesh.position.set(0, 3.2, 4.5);
+scene.add(lampMesh);
+
+const beaconLight = new THREE.PointLight(0xff3300, 2.6, 13);
+beaconLight.position.set(0, 3.2, 5.2);
+scene.add(beaconLight);
+
+// --- MASZYNA KREMIKÓW ---
+let balance = 0;
+let totalDelivered = 0;
+
+const machineGroup = new THREE.Group();
+machineGroup.position.set(-1.3, 0.05, -3.3);
+
+const mBody = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.4, 1.1), new THREE.MeshStandardMaterial({ color: 0x4b227a, roughness: 0.5 }));
+mBody.position.y = 1.2;
+machineGroup.add(mBody);
+
+const slotMesh = new THREE.Mesh(
+  new THREE.BoxGeometry(1.0, 0.55, 0.25),
+  new THREE.MeshStandardMaterial({ color: 0xff66cc, emissive: 0xaa1177, emissiveIntensity: 1.5 })
+);
+slotMesh.position.set(0, 1.0, 0.5);
+machineGroup.add(slotMesh);
+
+const screenCanvas = document.createElement('canvas');
+screenCanvas.width = 512;
+screenCanvas.height = 256;
+const screenCtx = screenCanvas.getContext('2d');
+const screenTexture = new THREE.CanvasTexture(screenCanvas);
+
+const screenMesh = new THREE.Mesh(
+  new THREE.PlaneGeometry(1.4, 0.65),
+  new THREE.MeshBasicMaterial({ map: screenTexture })
+);
+screenMesh.position.set(0, 1.85, 0.56);
+machineGroup.add(screenMesh);
+
+function updateMachineScreen() {
+  screenCtx.fillStyle = '#120824';
+  screenCtx.fillRect(0, 0, 512, 256);
+  screenCtx.strokeStyle = '#ff66cc';
+  screenCtx.lineWidth = 8;
+  screenCtx.strokeRect(8, 8, 496, 240);
+  screenCtx.fillStyle = '#ff88dd';
+  screenCtx.font = 'bold 34px sans-serif';
+  screenCtx.textAlign = 'center';
+  screenCtx.fillText('MASZYNA KREMIKÓW', 256, 65);
+  screenCtx.fillStyle = '#4dff88';
+  screenCtx.font = 'bold 54px sans-serif';
+  screenCtx.fillText('SALDO: ' + balance + ' $', 256, 145);
+  screenCtx.fillStyle = '#cccccc';
+  screenCtx.font = '28px sans-serif';
+  screenCtx.fillText('1 kremik = 1 $ | Oddano: ' + totalDelivered, 256, 205);
+  screenTexture.needsUpdate = true;
+}
+
+updateMachineScreen();
+scene.add(machineGroup);
+
+// --- STOISKO I PLECAK ---
+const BACKPACK_COST = 10;
+const BACKPACK_CAPACITY = 5;
+let backpackPurchased = false;
+let backpackHeldBy = null;
+const backpackStoredBowls = [];
+
+const stallGroup = new THREE.Group();
+stallGroup.position.set(2.1, 0.05, -2.9);
+
+const counterMesh = new THREE.Mesh(
+  new THREE.BoxGeometry(1.8, 0.95, 1.0),
+  new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.8 })
+);
+counterMesh.position.y = 0.475;
+stallGroup.add(counterMesh);
+
+const postMat = new THREE.MeshStandardMaterial({ color: 0x3b2414 });
+const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 8), postMat);
+postL.position.set(-0.8, 1.1, -0.4);
+const postR = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 8), postMat);
+postR.position.set(0.8, 1.1, -0.4);
+stallGroup.add(postL, postR);
+
+const signCanvas = document.createElement('canvas');
+signCanvas.width = 512;
+signCanvas.height = 256;
+const signCtx = signCanvas.getContext('2d');
+const signTexture = new THREE.CanvasTexture(signCanvas);
+
+const signMesh = new THREE.Mesh(
+  new THREE.PlaneGeometry(1.7, 0.85),
+  new THREE.MeshBasicMaterial({ map: signTexture })
+);
+signMesh.position.set(0, 1.85, -0.35);
+stallGroup.add(signMesh);
+
+function updateStallSign() {
+  signCtx.fillStyle = '#1f1209';
+  signCtx.fillRect(0, 0, 512, 256);
+  signCtx.strokeStyle = '#ffbb33';
+  signCtx.lineWidth = 8;
+  signCtx.strokeRect(8, 8, 496, 240);
+  signCtx.fillStyle = '#ffbb33';
+  signCtx.font = 'bold 36px sans-serif';
+  signCtx.textAlign = 'center';
+  signCtx.fillText('STOISKO: PLECAK', 256, 62);
+
+  if (!backpackPurchased) {
+    signCtx.fillStyle = balance >= BACKPACK_COST ? '#4dff88' : '#ff5555';
+    signCtx.font = 'bold 46px sans-serif';
+    signCtx.fillText('CENA: ' + BACKPACK_COST + ' $', 256, 130);
+    signCtx.fillStyle = '#ffffff';
+    signCtx.font = '26px sans-serif';
+    signCtx.fillText('Chwyć spustem aby kupić (5 kremików)', 256, 195);
+  } else {
+    signCtx.fillStyle = '#4dff88';
+    signCtx.font = 'bold 42px sans-serif';
+    signCtx.fillText('KUPIONO!', 256, 130);
+    signCtx.fillStyle = '#ffffff';
+    signCtx.font = '26px sans-serif';
+    signCtx.fillText('W plecaku: ' + backpackStoredBowls.length + ' / ' + BACKPACK_CAPACITY, 256, 195);
+  }
+  signTexture.needsUpdate = true;
+}
+
+updateStallSign();
+scene.add(stallGroup);
+
+const backpackGroup = new THREE.Group();
+const bpBody = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.44, 0.24), new THREE.MeshStandardMaterial({ color: 0xd97724, roughness: 0.7 }));
+const bpPocket = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.08), new THREE.MeshStandardMaterial({ color: 0x8c4611, roughness: 0.7 }));
+bpPocket.position.set(0, -0.06, 0.14);
+const bpHandle = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.02, 8, 16, Math.PI), new THREE.MeshStandardMaterial({ color: 0x222222 }));
+bpHandle.position.set(0, 0.22, 0);
+backpackGroup.add(bpBody, bpPocket, bpHandle);
+
+const BACKPACK_COUNTER_POS = new THREE.Vector3(2.1, 1.22, -2.9);
+backpackGroup.position.copy(BACKPACK_COUNTER_POS);
+scene.add(backpackGroup);
+
+setProgress(70, 'Generowanie lasu i kremików...');
+
+// --- LAS, RUINY I KREMIKI ---
+const trunkMat = new THREE.MeshStandardMaterial({ color: 0x1a1210, roughness: 0.95 });
+const leavesMat = new THREE.MeshStandardMaterial({ color: 0x130b21, roughness: 0.9 });
+const rockMat = new THREE.MeshStandardMaterial({ color: 0x262330, roughness: 0.9 });
+const ruinMat = new THREE.MeshStandardMaterial({ color: 0x3a3742, roughness: 0.9 });
+
+const ruinLocations = [
+  { x: -18, z: 16, rot: 0.4 },
+  { x: 22, z: -14, rot: -0.6 },
+  { x: -24, z: -22, rot: 1.1 },
+  { x: 16, z: 28, rot: 0.2 }
+];
+
+ruinLocations.forEach(r => {
+  const ruinGroup = new THREE.Group();
+  const pillar1 = new THREE.Mesh(new THREE.BoxGeometry(0.8, 3.2, 0.8), ruinMat);
+  pillar1.position.set(-2, 1.6, 0);
+  const pillar2 = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.4, 0.8), ruinMat);
+  pillar2.position.set(2, 1.2, 0);
+  const lowWall = new THREE.Mesh(new THREE.BoxGeometry(4.8, 1.1, 0.6), ruinMat);
+  lowWall.position.set(0, 0.55, 0);
+  ruinGroup.add(pillar1, pillar2, lowWall);
+  ruinGroup.position.set(r.x, 0, r.z);
+  ruinGroup.rotation.y = r.rot;
+  scene.add(ruinGroup);
+  obstacles.push(pillar1, pillar2, lowWall);
+});
+
+const rockGeo = new THREE.DodecahedronGeometry(1.5, 0);
+const trunkGeo = new THREE.CylinderGeometry(0.25, 0.45, 7.5, 6);
+const crown1Geo = new THREE.ConeGeometry(2.3, 4.5, 6);
+const crown2Geo = new THREE.ConeGeometry(1.7, 3.8, 6);
+
+for (let i = 0; i < 100; i++) {
+  const x = (Math.random() - 0.5) * 120;
+  const z = (Math.random() - 0.5) * 120;
+  if (Math.abs(x) < 7 && Math.abs(z) < 7) continue;
+  if (Math.abs(x) < 2.2 && z > 4 && z < 65) continue;
+
+  if (i % 5 === 0) {
+    const rock = new THREE.Mesh(rockGeo, rockMat);
+    const s = 0.7 + Math.random() * 0.8;
+    rock.scale.set(s, s, s);
+    rock.position.set(x, 0.7 * s, z);
+    scene.add(rock);
+    obstacles.push(rock);
+  } else {
+    const treeGroup = new THREE.Group();
+    const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+    trunk.position.y = 3.75;
+    treeGroup.add(trunk);
+
+    if (i % 3 !== 0) {
+      const crown1 = new THREE.Mesh(crown1Geo, leavesMat);
+      crown1.position.y = 8.5;
+      const crown2 = new THREE.Mesh(crown2Geo, leavesMat);
+      crown2.position.y = 10.5;
+      treeGroup.add(crown1, crown2);
+    }
+
+    treeGroup.position.set(x, 0, z);
+    scene.add(treeGroup);
+    obstacles.push(trunk);
+  }
+}
+
+const bowls = [];
+const bowlGeo = new THREE.CylinderGeometry(0.24, 0.15, 0.16, 14);
+const bowlMat = new THREE.MeshStandardMaterial({ color: 0xeeeeee });
+const creamGeo = new THREE.CylinderGeometry(0.21, 0.21, 0.05, 14);
+const creamMat = new THREE.MeshStandardMaterial({ color: 0xff66cc, emissive: 0xcc2288, emissiveIntensity: 0.9 });
+
+function spawnBowlInForest(bowlGroup) {
+  const angle = Math.random() * Math.PI * 2;
+  const dist = 12 + Math.random() * 36;
+  bowlGroup.position.set(Math.cos(angle) * dist, 0.08, Math.sin(angle) * dist);
+  bowlGroup.userData.heldBy = null;
+  bowlGroup.userData.inBackpack = false;
+  bowlGroup.visible = true;
+}
+
+for (let i = 0; i < 8; i++) {
+  const bowlGroup = new THREE.Group();
+  const mesh = new THREE.Mesh(bowlGeo, bowlMat);
+  const cream = new THREE.Mesh(creamGeo, creamMat);
+  cream.position.y = 0.06;
+  bowlGroup.add(mesh, cream);
+  bowlGroup.userData = { heldBy: null, inBackpack: false };
+  spawnBowlInForest(bowlGroup);
+  scene.add(bowlGroup);
+  bowls.push(bowlGroup);
+}
+
+function updateHUD() {
+  document.getElementById('money-board').textContent = 'Saldo: ' + balance + ' $';
+  document.getElementById('score-board').textContent = 'Oddane kremiki: ' + totalDelivered;
+
+  if (!backpackPurchased) {
+    document.getElementById('backpack-board').textContent = 'Plecak: Nie kupiono (Koszt: ' + BACKPACK_COST + ' $)' + (balance >= BACKPACK_COST ? ' - MOŻESZ KUPIĆ!' : '');
+  } else {
+    document.getElementById('backpack-board').textContent = 'Plecak: Kupiony | Zawartość: ' + backpackStoredBowls.length + ' / ' + BACKPACK_CAPACITY;
+  }
+
+  updateMachineScreen();
+  updateStallSign();
+}
+
+setProgress(88, 'Ładowanie modeli postaci...');
+
+// --- POSTACIE ZAPASOWE ---
+function createLeglessTeletubbyCharacter(isPlayerAvatar) {
+  const charGroup = new THREE.Group();
+  const suitColor = isPlayerAvatar ? 0xd8dadf : 0x56248c;
+  const skinColor = 0xf2ccb7;
+  const suitMat = new THREE.MeshStandardMaterial({ color: suitColor, roughness: 0.75 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.6 });
+  const tvMat = new THREE.MeshStandardMaterial({ color: 0x8a929a, emissive: 0x22262a, roughness: 0.3, metalness: 0.2 });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x050505 });
+  const bodyScale = isPlayerAvatar ? 0.78 : 1.0;
+
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24 * bodyScale, 0.33 * bodyScale, 0.64 * bodyScale, 14), suitMat);
+  torso.position.y = 0.32 * bodyScale;
+  charGroup.add(torso);
+
+  const bottomCap = new THREE.Mesh(new THREE.SphereGeometry(0.33 * bodyScale, 14, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), suitMat);
+  bottomCap.position.y = 0.03 * bodyScale;
+  bottomCap.scale.y = 0.35;
+  charGroup.add(bottomCap);
+
+  const tvScreen = new THREE.Mesh(new THREE.BoxGeometry(0.27 * bodyScale, 0.23 * bodyScale, 0.05 * bodyScale), tvMat);
+  tvScreen.position.set(0, 0.32 * bodyScale, 0.275 * bodyScale);
+  tvScreen.rotation.x = -0.1;
+  charGroup.add(tvScreen);
+
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.84 * bodyScale, 0);
+  headGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.27, 16, 16), suitMat));
+
+  const faceMesh = new THREE.Mesh(new THREE.SphereGeometry(0.20, 14, 14), skinMat);
+  faceMesh.position.set(0, -0.02, 0.11);
+  faceMesh.scale.set(0.95, 1.0, 0.65);
+  headGroup.add(faceMesh);
+
+  const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), eyeMat);
+  leftEye.position.set(-0.065, 0.03, 0.23);
+  const rightEye = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), eyeMat);
+  rightEye.position.set(0.065, 0.03, 0.23);
+  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), eyeMat);
+  mouth.position.set(0, -0.065, 0.225);
+  mouth.scale.set(1.4, 0.6, 0.5);
+  headGroup.add(leftEye, rightEye, mouth);
+
+  charGroup.add(headGroup);
+  return { root: charGroup, head: headGroup, torso: torso, suitMat: suitMat };
+}
+
+function finishLoading(statusMsg) {
+  setProgress(100, 'Gotowe!');
+  document.getElementById('vr-status').textContent = statusMsg;
+  const loader = document.getElementById('loading-screen');
+  if (loader) {
+    loader.style.opacity = '0';
+    setTimeout(() => loader.remove(), 500);
+  }
+}
+
+// --- ŁADOWANIE MODELU POTWORA (Automatyczne sprawdzanie wszystkich wariantów nazwy i ścieżki) ---
+const enemyRoot = new THREE.Group();
+enemyRoot.position.set(0, 0, -28);
+scene.add(enemyRoot);
+
+const builtInEnemy = createLeglessTeletubbyCharacter(false);
+builtInEnemy.root.scale.set(1.45, 1.45, 1.45);
+builtInEnemy.root.position.y = 0.35;
+enemyRoot.add(builtInEnemy.root);
+
+let enemyMixer = null;
+const gltfLoader = new GLTFLoader();
+
+const glbCandidates = [
+  './model/Tinky_walk.glb',
+  './model/tinky_walk.glb',
+  './Tinky_walk.glb',
+  './tinky_walk.glb',
+  './model/Tinky_Winky.glb',
+  './model/tinky_winky.glb',
+  '../tinky_walk.glb'
+];
+
+function tryLoadMonsterGLB(index) {
+  if (index >= glbCandidates.length) {
+    finishLoading('Nie znaleziono pliku .glb - użyto wbudowanego modelu Tinky Winky.');
+    return;
+  }
+  const url = glbCandidates[index];
+  gltfLoader.load(url, function(gltf) {
+    enemyRoot.remove(builtInEnemy.root);
+    const model = gltf.scene;
+
+    // Wymuś widoczność i poprawne materiały dla wszystkich części modelu
+    model.traverse(child => {
+      if (child.isMesh) {
+        child.frustumCulled = false;
+        if (child.material) {
+          child.material.side = THREE.DoubleSide;
+          child.material.needsUpdate = true;
+        }
+      }
+    });
+
+    const box = new THREE.Box3().setFromObject(model);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+
+    if (size.y > 0) {
+      const scale = 2.1 / size.y;
+      model.scale.set(scale, scale, scale);
+    }
+
+    const scaledBox = new THREE.Box3().setFromObject(model);
+    const center = new THREE.Vector3();
+    scaledBox.getCenter(center);
+    model.position.x = -center.x;
+    model.position.z = -center.z;
+    model.position.y = -scaledBox.min.y;
+
+    enemyRoot.add(model);
+
+    if (gltf.animations && gltf.animations.length > 0) {
+      enemyMixer = new THREE.AnimationMixer(model);
+      const action = enemyMixer.clipAction(gltf.animations[0]);
+      action.play();
+    }
+
+    finishLoading('Załadowano model potwora: ' + url);
+  }, undefined, function() {
+    tryLoadMonsterGLB(index + 1);
+  });
+}
+
+tryLoadMonsterGLB(0);
+
+// --- AI TINKY WINKY ---
+let enemyTarget = new THREE.Vector3(15, 0, -20);
+let chaseMemoryTimer = 0;
+const raycaster = new THREE.Raycaster();
+
+function isInsideBunker(pos) {
+  return pos.x > BUNKER_BOUNDS.minX && pos.x < BUNKER_BOUNDS.maxX &&
+         pos.z > BUNKER_BOUNDS.minZ && pos.z < BUNKER_BOUNDS.maxZ;
+}
+
+function canEnemySeePlayer() {
+  const playerPos = playerRig.position;
+  if (isInsideBunker(playerPos)) return false;
+
+  const enemyEyePos = enemyRoot.position.clone().add(new THREE.Vector3(0, 1.65, 0));
+  const playerCenter = playerPos.clone().add(new THREE.Vector3(0, 0.85, 0));
+  const toPlayer = new THREE.Vector3().subVectors(playerCenter, enemyEyePos);
+  const distance = toPlayer.length();
+
+  if (distance > 23) return false;
+
+  const enemyForward = new THREE.Vector3(0, 0, 1).applyQuaternion(enemyRoot.quaternion).normalize();
+  const dirToPlayer = toPlayer.clone().normalize();
+
+  if (enemyForward.dot(dirToPlayer) < 0.5) return false;
+
+  raycaster.set(enemyEyePos, dirToPlayer);
+  const hits = raycaster.intersectObjects(obstacles, false);
+  if (hits.length > 0 && hits[0].distance < distance) return false;
+
+  return true;
+}
+
+function updateEnemyAI(dt) {
+  const seesPlayer = canEnemySeePlayer();
+  const alertBox = document.getElementById('alert-box');
+
+  if (seesPlayer) {
+    if (chaseMemoryTimer <= 0) playScreamSound();
+    chaseMemoryTimer = 3.5;
+    enemyTarget.copy(playerRig.position);
+    alertBox.textContent = 'TINKY WINKY CIĘ WIDZI! UCIEKAJ DO BUNKRA!';
+  } else if (chaseMemoryTimer > 0) {
+    chaseMemoryTimer -= dt;
+    alertBox.textContent = 'Zgubiłeś go z oczu... ukryj się!';
+  } else {
+    alertBox.textContent = '';
+    if (enemyRoot.position.distanceTo(enemyTarget) < 2.5) {
+      enemyTarget.set((Math.random() - 0.5) * 80, 0, (Math.random() - 0.5) * 80);
+    }
+  }
+
+  const speed = (chaseMemoryTimer > 0) ? 5.3 : 2.6;
+  const dir = new THREE.Vector3().subVectors(enemyTarget, enemyRoot.position);
+  dir.y = 0;
+
+  if (dir.length() > 0.1) {
+    dir.normalize();
+    const nextPos = enemyRoot.position.clone().addScaledVector(dir, speed * dt);
+
+    if (!isInsideBunker(nextPos)) {
+      enemyRoot.position.copy(nextPos);
+      enemyRoot.lookAt(enemyRoot.position.clone().add(dir));
+    } else {
+      chaseMemoryTimer = 0;
+      enemyTarget.set((Math.random() - 0.5) * 65, 0, 28);
+    }
+  }
+
+  if (!isInsideBunker(playerRig.position) && enemyRoot.position.distanceTo(playerRig.position) < 1.35) {
+    playScreamSound();
+    chaseMemoryTimer = 0;
+    playerRig.position.set(0, heightOffset, 1.5);
+    playerVelocity.set(0, 0, 0);
+
+    bowls.forEach(b => {
+      if (b.userData.heldBy) {
+        b.userData.heldBy = null;
+        b.position.y = 0.08;
+      }
+    });
+
+    if (backpackHeldBy) {
+      backpackHeldBy = null;
+      backpackGroup.position.copy(BACKPACK_COUNTER_POS);
+    }
+  }
+}
+
+// --- GRACZ VR, KONTROLERY I RĘCE ---
+let heightOffset = 0;
+const HAND_RADIUS = 0.18;
+const playerRig = new THREE.Group();
+playerRig.position.set(0, 0, 1.5);
+camera.position.set(0, 1.15, 0);
+playerRig.add(camera);
+
+// Model gracza (White Tubby) - wbudowany + próba wczytania pliku OBJ jeśli istnieje w folderze
+const playerAvatar = createLeglessTeletubbyCharacter(true);
+playerAvatar.head.visible = false; // Ukrywamy głowę gracza, żeby nie zasłaniała kamery
+playerRig.add(playerAvatar.root);
+
+const objLoader = new OBJLoader();
+const objCandidates = [
+  './model/White_Tubby_Gorilla.obj',
+  './model/White_Tubby_Gorilla (1).obj',
+  './White_Tubby_Gorilla.obj',
+  './White_Tubby_Gorilla (1).obj',
+  '../White_Tubby_Gorilla (1).obj'
+];
+
+function tryLoadPlayerOBJ(index) {
+  if (index >= objCandidates.length) return;
+  objLoader.load(objCandidates[index], function(obj) {
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xe6e8ed, roughness: 0.7, side: THREE.DoubleSide });
+    obj.traverse(child => {
+      if (child.isMesh) {
+        child.material = whiteMat;
+        child.frustumCulled = false;
+      }
+    });
+
+    const box = new THREE.Box3().setFromObject(obj);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+    if (size.y > 0) {
+      const scale = 1.15 / size.y;
+      obj.scale.set(scale, scale, scale);
+    }
+
+    const scaledBox = new THREE.Box3().setFromObject(obj);
+    const center = new THREE.Vector3();
+    scaledBox.getCenter(center);
+    obj.position.set(-center.x, -scaledBox.min.y, -center.z);
+
+    // Zamień wbudowany tułów na załadowany model OBJ (zostawiając ukrytą głowę)
+    playerAvatar.root.clear();
+    playerAvatar.root.add(obj);
+  }, undefined, function() {
+    tryLoadPlayerOBJ(index + 1);
+  });
+}
+
+tryLoadPlayerOBJ(0);
+
+const playerTorch = new THREE.PointLight(0xd8c8ff, 0.7, 9);
+playerTorch.position.set(0, 1.15, 0);
+playerRig.add(playerTorch);
+scene.add(playerRig);
+
+function createBigGloveHand(isLeft) {
+  const handGroup = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: 0xd8dadf, roughness: 0.7 });
+  const palm = new THREE.Mesh(new THREE.SphereGeometry(HAND_RADIUS, 14, 14), mat);
+  palm.scale.set(0.95, 0.85, 1.15);
+  handGroup.add(palm);
+
+  const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.08, 6, 8), mat);
+  thumb.position.set(isLeft ? 0.12 : -0.12, 0.02, -0.05);
+  thumb.rotation.z = isLeft ? -0.6 : 0.6;
+  thumb.rotation.x = 0.5;
+  handGroup.add(thumb);
+
+  return { group: handGroup, mat: mat };
+}
+
+const leftController = renderer.xr.getController(0);
+const leftHand = createBigGloveHand(true);
+leftController.add(leftHand.group);
+playerRig.add(leftController);
+
+const rightController = renderer.xr.getController(1);
+const rightHand = createBigGloveHand(false);
+rightController.add(rightHand.group);
+playerRig.add(rightController);
+
+const armMat = new THREE.MeshStandardMaterial({ color: 0xd8dadf, roughness: 0.75 });
+const leftArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 1.0, 10), armMat);
+const rightArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 1.0, 10), armMat);
+playerRig.add(leftArmMesh, rightArmMesh);
+
+function updatePlayerBodyAndArms() {
+  const camDir = new THREE.Vector3();
+  camera.getWorldDirection(camDir);
+  // Obrót ciała zgodny z kierunkiem patrzenia kamery wewnątrz playerRig
+  const yaw = Math.atan2(camDir.x, camDir.z) - playerRig.rotation.y;
+
+  // Ciało jest przesunięte lekko do tyłu względem oczu, żeby było widać je po spojrzeniu w dół i nie zasłaniało widoku
+  playerAvatar.root.position.set(
+    camera.position.x - Math.sin(yaw) * 0.14,
+    Math.max(0, camera.position.y - 0.85),
+    camera.position.z - Math.cos(yaw) * 0.14
+  );
+  playerAvatar.root.rotation.y = yaw;
+
+  const shoulderY = Math.max(0.2, camera.position.y - 0.24);
+  const leftShoulder = new THREE.Vector3(-0.24, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw - Math.PI)
+    .add(new THREE.Vector3(camera.position.x, shoulderY, camera.position.z));
+  const rightShoulder = new THREE.Vector3(0.24, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw - Math.PI)
+    .add(new THREE.Vector3(camera.position.x, shoulderY, camera.position.z));
+
+  const leftTarget = leftController.position;
+  leftArmMesh.position.lerpVectors(leftShoulder, leftTarget, 0.5);
+  leftArmMesh.scale.set(1, Math.max(0.1, leftShoulder.distanceTo(leftTarget)), 1);
+  leftArmMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3().subVectors(leftTarget, leftShoulder).normalize());
+
+  const rightTarget = rightController.position;
+  rightArmMesh.position.lerpVectors(rightShoulder, rightTarget, 0.5);
+  rightArmMesh.scale.set(1, Math.max(0.1, rightShoulder.distanceTo(rightTarget)), 1);
+  rightArmMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3().subVectors(rightTarget, rightShoulder).normalize());
+}
+
+// --- KALIBRACJA WYSOKOŚCI TYLKO NA PRZYCISKACH A ORAZ X ---
+let calibrateCooldown = 0;
+
+function calibrateHeight() {
+  if (calibrateCooldown > 0) return;
+  calibrateCooldown = 0.4;
+
+  const leftY = leftController.position.y;
+  const rightY = rightController.position.y;
+  const targetHandY = Math.min(leftY, rightY);
+
+  heightOffset = HAND_RADIUS - targetHandY;
+  playerRig.position.y = heightOffset;
+  playerVelocity.set(0, 0, 0);
+
+  document.getElementById('vr-status').textContent = 'Skalibrowano wysokość (A/X)! (Offset: ' + heightOffset.toFixed(2) + 'm)';
+  playCustardSound(true);
+}
+
+function isHandEmpty(holder) {
+  if (backpackHeldBy === holder) return false;
+  return !bowls.some(b => b.userData.heldBy === holder);
+}
+
+function tryBuyBackpack(holder) {
+  if (!backpackPurchased && balance >= BACKPACK_COST) {
+    balance -= BACKPACK_COST;
+    backpackPurchased = true;
+    backpackHeldBy = holder;
+    playBuySound();
+    updateHUD();
+    return true;
+  }
+  return false;
+}
+
+function onSelectStart(event) {
+  initAudio();
+  const controller = event.target;
+  const handWorldPos = new THREE.Vector3();
+  controller.getWorldPosition(handWorldPos);
+
+  if (!isHandEmpty(controller)) return;
+
+  if (handWorldPos.distanceTo(backpackGroup.position) < 0.75) {
+    if (!backpackPurchased) tryBuyBackpack(controller);
+    else if (!backpackHeldBy) {
+      backpackHeldBy = controller;
+      playCustardSound(false);
+    }
+    return;
+  }
+
+  for (const bowl of bowls) {
+    if (!bowl.userData.inBackpack && !bowl.userData.heldBy) {
+      if (handWorldPos.distanceTo(bowl.position) < 0.7) {
+        bowl.userData.heldBy = controller;
+        playCustardSound(false);
+        break;
+      }
+    }
+  }
+}
+
+function onSelectEnd(event) {
+  const controller = event.target;
+
+  for (const bowl of bowls) {
+    if (bowl.userData.heldBy === controller) {
+      bowl.userData.heldBy = null;
+      if (bowl.position.y < 0.08) bowl.position.y = 0.08;
+    }
+  }
+
+  if (backpackHeldBy === controller) {
+    backpackHeldBy = null;
+    if (backpackGroup.position.y < 0.22) backpackGroup.position.y = 0.22;
+  }
+}
+
+leftController.addEventListener('selectstart', onSelectStart);
+leftController.addEventListener('selectend', onSelectEnd);
+rightController.addEventListener('selectstart', onSelectStart);
+rightController.addEventListener('selectend', onSelectEnd);
+
+// --- LOGIKA PLECAKA I MASZYNY ---
+function updateBowlsBackpackAndMachine() {
+  const slotWorldPos = new THREE.Vector3();
+  slotMesh.getWorldPosition(slotWorldPos);
+
+  if (backpackHeldBy) {
+    backpackHeldBy.getWorldPosition(backpackGroup.position);
+
+    if (backpackStoredBowls.length < BACKPACK_CAPACITY) {
+      for (const bowl of bowls) {
+        if (!bowl.userData.inBackpack && !bowl.userData.heldBy) {
+          if (backpackGroup.position.distanceTo(bowl.position) < 0.65) {
+            bowl.userData.inBackpack = true;
+            bowl.visible = false;
+            backpackStoredBowls.push(bowl);
+            playCustardSound(false);
+            updateHUD();
+            if (backpackStoredBowls.length >= BACKPACK_CAPACITY) break;
+          }
+        }
+      }
+    }
+
+    if (backpackStoredBowls.length > 0 && backpackGroup.position.distanceTo(slotWorldPos) < 1.2) {
+      const count = backpackStoredBowls.length;
+      while (backpackStoredBowls.length > 0) {
+        const b = backpackStoredBowls.pop();
+        spawnBowlInForest(b);
+      }
+      balance += count;
+      totalDelivered += count;
+      playCustardSound(true);
+      updateHUD();
+    }
+  }
+
+  for (const bowl of bowls) {
+    if (bowl.userData.heldBy) {
+      bowl.userData.heldBy.getWorldPosition(bowl.position);
+      if (bowl.position.distanceTo(slotWorldPos) < 1.0) {
+        bowl.userData.heldBy = null;
+        spawnBowlInForest(bowl);
+        balance += 1;
+        totalDelivered += 1;
+        playCustardSound(true);
+        updateHUD();
+      }
+    }
+  }
+}
+
+// --- FIZYKA RUCHU ---
+const playerVelocity = new THREE.Vector3();
+const prevLeftLocal = new THREE.Vector3();
+const prevRightLocal = new THREE.Vector3();
+let hasPrevHands = false;
+let snapTurnCooldown = 0;
+
+const keys = {};
+window.addEventListener('keydown', e => { keys[e.code] = true; initAudio(); });
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+function resolveWallCollisions(worldPos) {
+  const playerRadius = 0.32;
+  for (const box of wallColliders) {
+    const closestX = Math.max(box.min.x, Math.min(worldPos.x, box.max.x));
+    const closestZ = Math.max(box.min.z, Math.min(worldPos.z, box.max.z));
+    const dx = worldPos.x - closestX;
+    const dz = worldPos.z - closestZ;
+    const distSq = dx * dx + dz * dz;
+    if (distSq < playerRadius * playerRadius) {
+      const dist = Math.sqrt(distSq) || 0.001;
+      const push = playerRadius - dist;
+      const pushX = (dx / dist) * push;
+      const pushZ = (dz / dist) * push;
+      playerRig.position.x += pushX;
+      playerRig.position.z += pushZ;
+      worldPos.x += pushX;
+      worldPos.z += pushZ;
+    }
+  }
+}
+
+function updatePlayerMovement(dt) {
+  if (snapTurnCooldown > 0) snapTurnCooldown -= dt;
+  if (calibrateCooldown > 0) calibrateCooldown -= dt;
+
+  if (renderer.xr.isPresenting) {
+    const session = renderer.xr.getSession();
+    const stickMove = new THREE.Vector3();
+
+    if (session) {
+      for (const source of session.inputSources) {
+        if (!source.gamepad) continue;
+        const gp = source.gamepad;
+
+        const btnA_X = gp.buttons[4] && (gp.buttons[4].pressed || gp.buttons[4].value > 0.5);
+        if (btnA_X) {
+          calibrateHeight();
+        }
+
+        if (source.handedness === 'left' && gp.axes.length >= 4) {
+          const lx = gp.axes[2];
+          const ly = gp.axes[3];
+          if (Math.abs(lx) > 0.15 || Math.abs(ly) > 0.15) {
+            const forward = new THREE.Vector3();
+            camera.getWorldDirection(forward);
+            forward.y = 0;
+            forward.normalize();
+            const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+            stickMove.addScaledVector(forward, -ly * 4.5 * dt);
+            stickMove.addScaledVector(right, lx * 4.5 * dt);
+          }
+        }
+
+        if (source.handedness === 'right' && gp.axes.length >= 4) {
+          const turnAxis = gp.axes[2];
+          if (Math.abs(turnAxis) > 0.7 && snapTurnCooldown <= 0) {
+            playerRig.rotation.y -= Math.sign(turnAxis) * (Math.PI / 4);
+            snapTurnCooldown = 0.3;
+          }
+        }
+      }
+    }
+
+    playerRig.position.add(stickMove);
+
+    const leftWorld = new THREE.Vector3();
+    const rightWorld = new THREE.Vector3();
+    leftController.getWorldPosition(leftWorld);
+    rightController.getWorldPosition(rightWorld);
+
+    const leftTouching = leftWorld.y <= HAND_RADIUS + 0.14;
+    const rightTouching = rightWorld.y <= HAND_RADIUS + 0.14;
+
+    leftHand.mat.color.setHex(leftTouching ? 0xff8800 : 0xd8dadf);
+    rightHand.mat.color.setHex(rightTouching ? 0xff8800 : 0xd8dadf);
+
+    if (hasPrevHands && dt > 0) {
+      const pushVec = new THREE.Vector3();
+      let contacts = 0;
+
+      if (leftTouching) {
+        const deltaL = new THREE.Vector3().subVectors(prevLeftLocal, leftController.position);
+        deltaL.applyAxisAngle(new THREE.Vector3(0, 1, 0), playerRig.rotation.y);
+        pushVec.add(deltaL);
+        contacts++;
+      }
+      if (rightTouching) {
+        const deltaR = new THREE.Vector3().subVectors(prevRightLocal, rightController.position);
+        deltaR.applyAxisAngle(new THREE.Vector3(0, 1, 0), playerRig.rotation.y);
+        pushVec.add(deltaR);
+        contacts++;
+      }
+
+      if (contacts > 0) {
+        pushVec.divideScalar(contacts);
+        const instantVel = pushVec.divideScalar(dt).multiplyScalar(2.4);
+        if (instantVel.y > 0.4) {
+          instantVel.y *= 1.35;
+        }
+        if (instantVel.length() > 16) instantVel.setLength(16);
+        playerVelocity.lerp(instantVel, 0.8);
+      }
+    }
+
+    prevLeftLocal.copy(leftController.position);
+    prevRightLocal.copy(rightController.position);
+    hasPrevHands = true;
+
+    playerVelocity.y -= 9.81 * dt;
+    playerVelocity.x *= Math.pow(0.18, dt);
+    playerVelocity.z *= Math.pow(0.18, dt);
+
+    playerRig.position.addScaledVector(playerVelocity, dt);
+
+    if (playerRig.position.y < heightOffset) {
+      playerRig.position.y = heightOffset;
+      if (playerVelocity.y < 0) playerVelocity.y = 0;
+    }
+  } else {
+    const moveSpeed = 5.0 * dt;
+    const forward = new THREE.Vector3();
+    camera.getWorldDirection(forward);
+    forward.y = 0;
+    forward.normalize();
+    const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+
+    if (keys['KeyW'] || keys['ArrowUp']) playerRig.position.addScaledVector(forward, moveSpeed);
+    if (keys['KeyS'] || keys['ArrowDown']) playerRig.position.addScaledVector(forward, -moveSpeed);
+    if (keys['KeyA'] || keys['ArrowLeft']) playerRig.position.addScaledVector(right, -moveSpeed);
+    if (keys['KeyD'] || keys['ArrowRight']) playerRig.position.addScaledVector(right, moveSpeed);
+
+    controls.target.set(playerRig.position.x, playerRig.position.y + 1.15, playerRig.position.z - 2);
+    controls.update();
+  }
+
+  const headWorldPos = new THREE.Vector3();
+  camera.getWorldPosition(headWorldPos);
+  resolveWallCollisions(headWorldPos);
+}
+
+// --- RESIZE OKNA ---
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// --- GŁÓWNA PĘTLA GRY ---
+const clock = new THREE.Clock();
+
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (screamCooldown > 0) screamCooldown -= dt;
+
+  if (enemyMixer) enemyMixer.update(dt);
+  updatePlayerMovement(dt);
+  updatePlayerBodyAndArms();
+  updateBowlsBackpackAndMachine();
+  updateEnemyAI(dt);
+
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
