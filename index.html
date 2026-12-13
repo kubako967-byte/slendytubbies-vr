@@ -94,7 +94,7 @@
     <li><b>Ręka vs Plecak:</b> W ręce mieścisz tylko <b>1 kremik</b>. Trzymając <b>Plecak</b> w ręce i dotykając nim kremików, zbierasz do <b>5 sztuk</b> naraz!</li>
     <li><b>Poruszanie (VR):</b> Dotknij ziemi rękami (zmienią kolor na pomarańczowy) i odpychaj się / ciągnij, albo użyj <b>lewej gałki</b>.</li>
     <li><b>Chwytanie (VR):</b> <b>Spust (Trigger)</b> – chwyć kremik lub kup/chwyć plecak przy stoisku.</li>
-    <li><b>Obrót i kalibracja (VR):</b> <b>Prawa gałka</b> – obrót skokowy. <b>Przycisk A / X</b> – kalibracja wzrostu.</li>
+    <li><b>Obrót i kalibracja (VR):</b> <b>Prawa gałka</b> – obrót skokowy. <b>Przycisk A / X</b> – kalibracja wysokości.</li>
   </ul>
   <div id="money-board">Saldo: 0 $</div>
   <div id="score-board">Oddane kremiki: 0</div>
@@ -217,7 +217,6 @@ const vrBtn = VRButton.createButton(renderer);
 vrBtn.addEventListener('click', initAudio);
 document.body.appendChild(vrBtn);
 
-// Sterowanie kamerą na komputerze / telefonie (gdy brak VR)
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.target.set(0, 1.15, 0);
@@ -292,23 +291,27 @@ function createBunkerWall(w, h, d, x, y, z, mat = concreteMat, addCollider = tru
   scene.add(mesh);
   obstacles.push(mesh);
   if (addCollider) {
-    wallColliders.push(new THREE.Box3().setFromObject(mesh));
+    const box = new THREE.Box3(
+      new THREE.Vector3(x - w / 2, y - h / 2, z - d / 2),
+      new THREE.Vector3(x + w / 2, y + h / 2, z + d / 2)
+    );
+    wallColliders.push(box);
   }
   return mesh;
 }
 
-createBunkerWall(8.6, 3.6, 0.5, 0, 1.8, -4.2);
-createBunkerWall(0.5, 3.6, 8.6, -4.2, 1.8, 0);
-createBunkerWall(0.5, 3.6, 8.6, 4.2, 1.8, 0);
-createBunkerWall(2.8, 3.6, 0.5, -2.9, 1.8, 4.2);
-createBunkerWall(2.8, 3.6, 0.5, 2.9, 1.8, 4.2);
-createBunkerWall(3.0, 0.9, 0.5, 0, 3.15, 4.2);
-createBunkerWall(9.0, 0.4, 9.0, 0, 3.7, 0, darkMetalMat, false);
+createBunkerWall(8.6, 3.6, 0.5, 0, 1.8, -4.2);       // Tylna ściana
+createBunkerWall(0.5, 3.6, 8.6, -4.2, 1.8, 0);       // Lewa ściana
+createBunkerWall(0.5, 3.6, 8.6, 4.2, 1.8, 0);        // Prawa ściana
+createBunkerWall(2.8, 3.6, 0.5, -2.9, 1.8, 4.2);     // Lewy fragment przedniej ściany
+createBunkerWall(2.8, 3.6, 0.5, 2.9, 1.8, 4.2);      // Prawy fragment przedniej ściany
+createBunkerWall(3.0, 0.9, 0.5, 0, 3.15, 4.2, concreteMat, false); // Nadproże nad wejściem
+createBunkerWall(9.0, 0.4, 9.0, 0, 3.7, 0, darkMetalMat, false);    // Dach
 
 const pillarPositions = [
-  [-4.1, -4.1], [4.1, -4.1], [-4.1, 4.1], [4.1, 4.1], [-1.5, 4.15], [1.5, 4.15]
+  [-4.1, -4.1], [4.1, -4.1], [-4.1, 4.1], [4.1, 4.1], [-1.55, 4.15], [1.55, 4.15]
 ];
-pillarPositions.forEach(p => createBunkerWall(0.65, 3.6, 0.65, p[0], 1.8, p[1], darkMetalMat, false));
+pillarPositions.forEach(p => createBunkerWall(0.55, 3.6, 0.55, p[0], 1.8, p[1], darkMetalMat, false));
 
 const interiorLight = new THREE.PointLight(0xffaa55, 2.8, 12);
 interiorLight.position.set(0, 3.1, 0);
@@ -740,7 +743,7 @@ function updateEnemyAI(dt) {
   if (!isInsideBunker(playerRig.position) && enemyRoot.position.distanceTo(playerRig.position) < 1.35) {
     playScreamSound();
     chaseMemoryTimer = 0;
-    playerRig.position.set(0, 0, 1.5);
+    playerRig.position.set(0, heightOffset, 1.5);
     playerVelocity.set(0, 0, 0);
 
     bowls.forEach(b => {
@@ -758,9 +761,8 @@ function updateEnemyAI(dt) {
 }
 
 // --- GRACZ VR, KONTROLERY I RĘCE ---
-// playerRig to teraz PODŁOGA pod graczem (y = 0). Kamera sama dodaje wzrost głowy w VR!
 let heightOffset = 0;
-const HAND_RADIUS = 0.17;
+const HAND_RADIUS = 0.18;
 const playerRig = new THREE.Group();
 playerRig.position.set(0, 0, 1.5);
 camera.position.set(0, 1.15, 0);
@@ -806,13 +808,11 @@ const leftArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 1.0, 1
 const rightArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 1.0, 10), armMat);
 playerRig.add(leftArmMesh, rightArmMesh);
 
-// Ciało podąża dokładnie za głową (kamerą) wewnątrz przestrzeni VR!
 function updatePlayerBodyAndArms() {
   const camDir = new THREE.Vector3();
   camera.getWorldDirection(camDir);
   const yaw = Math.atan2(camDir.x, camDir.z) - playerRig.rotation.y;
 
-  // Pozycjonuj ciało pod aktualną pozycją głowy (kamery) w pokoju
   playerAvatar.root.position.set(
     camera.position.x - Math.sin(yaw) * 0.08,
     Math.max(0, camera.position.y - 0.68),
@@ -837,12 +837,23 @@ function updatePlayerBodyAndArms() {
   rightArmMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3().subVectors(rightTarget, rightShoulder).normalize());
 }
 
+// --- KALIBRACJA WYSOKOŚCI TYLKO NA PRZYCISKACH A ORAZ X ---
+let calibrateCooldown = 0;
+
 function calibrateHeight() {
-  const lowestHandY = Math.min(leftController.position.y, rightController.position.y);
-  heightOffset = -(lowestHandY - HAND_RADIUS);
+  if (calibrateCooldown > 0) return;
+  calibrateCooldown = 0.4;
+
+  const leftY = leftController.position.y;
+  const rightY = rightController.position.y;
+  const targetHandY = Math.min(leftY, rightY);
+
+  heightOffset = HAND_RADIUS - targetHandY;
   playerRig.position.y = heightOffset;
   playerVelocity.set(0, 0, 0);
-  document.getElementById('vr-status').textContent = 'Skalibrowano podłogę!';
+
+  document.getElementById('vr-status').textContent = 'Skalibrowano wysokość (A/X)! (Offset: ' + heightOffset.toFixed(2) + 'm)';
+  playCustardSound(true);
 }
 
 function isHandEmpty(holder) {
@@ -962,7 +973,7 @@ function updateBowlsBackpackAndMachine() {
   }
 }
 
-// --- FIZYKA RUCHU (VR GORILLA TAG + GAŁKI + KLAWIATURA) ---
+// --- FIZYKA RUCHU ---
 const playerVelocity = new THREE.Vector3();
 const prevLeftLocal = new THREE.Vector3();
 const prevRightLocal = new THREE.Vector3();
@@ -974,7 +985,7 @@ window.addEventListener('keydown', e => { keys[e.code] = true; initAudio(); });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
 
 function resolveWallCollisions(worldPos) {
-  const playerRadius = 0.4;
+  const playerRadius = 0.32;
   for (const box of wallColliders) {
     const closestX = Math.max(box.min.x, Math.min(worldPos.x, box.max.x));
     const closestZ = Math.max(box.min.z, Math.min(worldPos.z, box.max.z));
@@ -996,6 +1007,7 @@ function resolveWallCollisions(worldPos) {
 
 function updatePlayerMovement(dt) {
   if (snapTurnCooldown > 0) snapTurnCooldown -= dt;
+  if (calibrateCooldown > 0) calibrateCooldown -= dt;
 
   if (renderer.xr.isPresenting) {
     const session = renderer.xr.getSession();
@@ -1006,12 +1018,13 @@ function updatePlayerMovement(dt) {
         if (!source.gamepad) continue;
         const gp = source.gamepad;
 
-        // Przycisk A lub X -> kalibracja wysokości podłogi
-        if ((gp.buttons[4] && gp.buttons[4].pressed) || (gp.buttons[5] && gp.buttons[5].pressed)) {
+        // Tylko przyciski A (prawy kontroler) oraz X (lewy kontroler) -> indeks 4 w standardzie WebXR
+        const btnA_X = gp.buttons[4] && (gp.buttons[4].pressed || gp.buttons[4].value > 0.5);
+        if (btnA_X) {
           calibrateHeight();
         }
 
-        // Lewa gałka -> płynne chodzenie (zapasowe oprócz rąk)
+        // Lewa gałka -> płynne chodzenie
         if (source.handedness === 'left' && gp.axes.length >= 4) {
           const lx = gp.axes[2];
           const ly = gp.axes[3];
@@ -1021,8 +1034,8 @@ function updatePlayerMovement(dt) {
             forward.y = 0;
             forward.normalize();
             const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
-            stickMove.addScaledVector(forward, -ly * 4.2 * dt);
-            stickMove.addScaledVector(right, lx * 4.2 * dt);
+            stickMove.addScaledVector(forward, -ly * 4.5 * dt);
+            stickMove.addScaledVector(right, lx * 4.5 * dt);
           }
         }
 
@@ -1039,14 +1052,14 @@ function updatePlayerMovement(dt) {
 
     playerRig.position.add(stickMove);
 
-    // Ruch rękami w stylu Gorilla Tag (używamy pozycji lokalnej kontrolerów względem Rig!)
+    // Mocne odbicie rękoma (Gorilla Locomotion)
     const leftWorld = new THREE.Vector3();
     const rightWorld = new THREE.Vector3();
     leftController.getWorldPosition(leftWorld);
     rightController.getWorldPosition(rightWorld);
 
-    const leftTouching = leftWorld.y <= HAND_RADIUS + 0.06;
-    const rightTouching = rightWorld.y <= HAND_RADIUS + 0.06;
+    const leftTouching = leftWorld.y <= HAND_RADIUS + 0.14;
+    const rightTouching = rightWorld.y <= HAND_RADIUS + 0.14;
 
     leftHand.mat.color.setHex(leftTouching ? 0xff8800 : 0xd8dadf);
     rightHand.mat.color.setHex(rightTouching ? 0xff8800 : 0xd8dadf);
@@ -1070,9 +1083,12 @@ function updatePlayerMovement(dt) {
 
       if (contacts > 0) {
         pushVec.divideScalar(contacts);
-        const instantVel = pushVec.divideScalar(dt).multiplyScalar(1.4);
-        if (instantVel.length() > 12) instantVel.setLength(12);
-        playerVelocity.lerp(instantVel, 0.65);
+        const instantVel = pushVec.divideScalar(dt).multiplyScalar(2.4);
+        if (instantVel.y > 0.4) {
+          instantVel.y *= 1.35;
+        }
+        if (instantVel.length() > 16) instantVel.setLength(16);
+        playerVelocity.lerp(instantVel, 0.8);
       }
     }
 
@@ -1080,10 +1096,9 @@ function updatePlayerMovement(dt) {
     prevRightLocal.copy(rightController.position);
     hasPrevHands = true;
 
-    // Grawitacja i opór powietrza
     playerVelocity.y -= 9.81 * dt;
-    playerVelocity.x *= Math.pow(0.06, dt);
-    playerVelocity.z *= Math.pow(0.06, dt);
+    playerVelocity.x *= Math.pow(0.18, dt);
+    playerVelocity.z *= Math.pow(0.18, dt);
 
     playerRig.position.addScaledVector(playerVelocity, dt);
 
