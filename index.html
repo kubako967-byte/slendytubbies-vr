@@ -121,21 +121,58 @@ function setProgress(pct, text) {
 
 setProgress(20, 'Konfiguracja dźwięku i sceny VR...');
 
-// --- SYSTEM DŹWIĘKU I MUZYKI POŚCIGU ---
+// --- SYSTEM DŹWIĘKU (FOLDER model/ + ZAPĘTLENIE PODCZAS POŚCIGU) ---
 let audioCtx = null;
 let isAudioStarted = false;
 let isBeingChased = false;
-let chaseMusicTimer = null;
-let activeChaseNodes = [];
+let chaseLoopTimer = null;
+let activeChaseOsc = null;
+let activeChaseGain = null;
 
-// Opcjonalny plik dźwiękowy pościgu z repozytorium (jeśli istnieje w folderze, np. chase.mp3 / krzyk.mp3)
-const chaseAudioFile = new Audio('./chase.mp3');
-chaseAudioFile.loop = true;
-chaseAudioFile.volume = 0.7;
-let hasExternalChaseFile = false;
-chaseAudioFile.addEventListener('canplaythrough', () => {
-  hasExternalChaseFile = true;
-});
+// Automatyczne wykrywanie pliku dźwiękowego w folderze ./model/ (oraz katalogu głównym jako zapas)
+const candidateSoundPaths = [
+  './model/chase.mp3',
+  './model/chase.ogg',
+  './model/chase.wav',
+  './model/scream.mp3',
+  './model/scream.ogg',
+  './model/scream.wav',
+  './model/krzyk.mp3',
+  './model/krzyk.ogg',
+  './model/krzyk.wav',
+  './model/music.mp3',
+  './model/music.ogg',
+  './model/sound.mp3',
+  './model/audio.mp3',
+  './model/tinky.mp3',
+  './model/podglad_chodzenie.mp4',
+  './chase.mp3',
+  './scream.mp3',
+  './krzyk.mp3'
+];
+
+let chaseMediaEl = null;
+
+(function detectChaseAudioFile() {
+  for (const url of candidateSoundPaths) {
+    const testEl = document.createElement('audio');
+    testEl.preload = 'auto';
+    testEl.src = url;
+    testEl.addEventListener('canplaythrough', () => {
+      if (!chaseMediaEl) {
+        chaseMediaEl = testEl;
+        chaseMediaEl.loop = true;
+        chaseMediaEl.volume = 0.85;
+        chaseMediaEl.addEventListener('ended', () => {
+          if (isBeingChased) {
+            chaseMediaEl.currentTime = 0;
+            chaseMediaEl.play().catch(() => {});
+          }
+        });
+      }
+    }, { once: true });
+  }
+})();
 
 function initAudio() {
   if (isAudioStarted) return;
@@ -163,80 +200,69 @@ function initAudio() {
   osc2.start();
 }
 
-function playChaseCycle() {
+function playOriginalScreamCycle() {
   if (!audioCtx || !isBeingChased) return;
   const now = audioCtx.currentTime;
-
-  // Krzyk + pulsująca muzyka pościgu trwająca 1.6s i powtarzana w kółko dopóki trwa pościg
   const osc = audioCtx.createOscillator();
-  const pulse = audioCtx.createOscillator();
   const gain = audioCtx.createGain();
-
   osc.type = 'sawtooth';
   osc.frequency.setValueAtTime(1020, now);
-  osc.frequency.exponentialRampToValueAtTime(340, now + 0.8);
-  osc.frequency.exponentialRampToValueAtTime(780, now + 1.55);
-
-  pulse.type = 'square';
-  pulse.frequency.setValueAtTime(110, now);
-  pulse.frequency.setValueAtTime(146.83, now + 0.4);
-  pulse.frequency.setValueAtTime(110, now + 0.8);
-  pulse.frequency.setValueAtTime(164.81, now + 1.2);
-
-  gain.gain.setValueAtTime(0.32, now);
-  gain.gain.setValueAtTime(0.26, now + 1.45);
-  gain.gain.exponentialRampToValueAtTime(0.001, now + 1.6);
-
+  osc.frequency.exponentialRampToValueAtTime(320, now + 1.4);
+  gain.gain.setValueAtTime(0.35, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 1.5);
   osc.connect(gain);
-  pulse.connect(gain);
   gain.connect(audioCtx.destination);
-
   osc.start(now);
-  pulse.start(now);
-  osc.stop(now + 1.6);
-  pulse.stop(now + 1.6);
+  osc.stop(now + 1.5);
 
-  activeChaseNodes.push(osc, pulse, gain);
+  activeChaseOsc = osc;
+  activeChaseGain = gain;
 }
 
-function startChaseMusic() {
+function startChaseSound() {
   if (isBeingChased) return;
   isBeingChased = true;
   initAudio();
 
-  if (hasExternalChaseFile) {
-    chaseAudioFile.currentTime = 0;
-    chaseAudioFile.loop = true;
-    chaseAudioFile.play().catch(() => {});
+  if (chaseMediaEl) {
+    chaseMediaEl.currentTime = 0;
+    chaseMediaEl.loop = true;
+    chaseMediaEl.play().catch(() => {});
   } else {
-    playChaseCycle();
-    chaseMusicTimer = setInterval(() => {
+    playOriginalScreamCycle();
+    chaseLoopTimer = setInterval(() => {
       if (isBeingChased) {
-        playChaseCycle();
+        playOriginalScreamCycle();
       }
-    }, 1600);
+    }, 1500);
   }
 }
 
-function stopChaseMusic() {
+function stopChaseSound() {
   if (!isBeingChased) return;
   isBeingChased = false;
 
-  if (chaseMusicTimer) {
-    clearInterval(chaseMusicTimer);
-    chaseMusicTimer = null;
+  if (chaseLoopTimer) {
+    clearInterval(chaseLoopTimer);
+    chaseLoopTimer = null;
   }
 
-  chaseAudioFile.pause();
-  chaseAudioFile.currentTime = 0;
+  if (chaseMediaEl) {
+    chaseMediaEl.pause();
+    chaseMediaEl.currentTime = 0;
+  }
 
-  activeChaseNodes.forEach(node => {
-    try {
-      if (typeof node.stop === 'function') node.stop();
-      node.disconnect();
-    } catch (e) {}
-  });
-  activeChaseNodes = [];
+  try {
+    if (activeChaseOsc) {
+      activeChaseOsc.stop();
+      activeChaseOsc.disconnect();
+    }
+    if (activeChaseGain) {
+      activeChaseGain.disconnect();
+    }
+  } catch (e) {}
+  activeChaseOsc = null;
+  activeChaseGain = null;
 }
 
 function playCustardSound(highPitch = false) {
@@ -701,13 +727,13 @@ function finishLoading(statusMsg) {
   }
 }
 
-// --- ŁADOWANIE MODELU POTWORA ---
+// --- ŁADOWANIE MODELU POTWORA (TROSZECZKĘ MNIEJSZY) ---
 const enemyRoot = new THREE.Group();
 enemyRoot.position.set(0, 0, -28);
 scene.add(enemyRoot);
 
 const builtInEnemy = createLeglessTeletubbyCharacter(false);
-builtInEnemy.root.scale.set(1.45, 1.45, 1.45);
+builtInEnemy.root.scale.set(1.25, 1.25, 1.25);
 builtInEnemy.root.position.y = 0.0;
 enemyRoot.add(builtInEnemy.root);
 
@@ -752,7 +778,7 @@ gltfLoader.load('./tinky_walk.glb', function(gltf) {
   box.getSize(size);
 
   if (size.y > 0) {
-    const scale = 2.1 / size.y;
+    const scale = 1.82 / size.y;
     model.scale.set(scale, scale, scale);
   }
 
@@ -787,7 +813,7 @@ function canEnemySeePlayer() {
   const playerPos = playerRig.position;
   if (isInsideBunker(playerPos)) return false;
 
-  const enemyEyePos = enemyRoot.position.clone().add(new THREE.Vector3(0, 1.65, 0));
+  const enemyEyePos = enemyRoot.position.clone().add(new THREE.Vector3(0, 1.45, 0));
   const playerCenter = playerPos.clone().add(new THREE.Vector3(0, 0.85, 0));
   const toPlayer = new THREE.Vector3().subVectors(playerCenter, enemyEyePos);
   const distance = toPlayer.length();
@@ -814,17 +840,14 @@ function updateEnemyAI(dt) {
     chaseMemoryTimer = 3.0;
     enemyTarget.copy(playerRig.position);
     alertBox.textContent = 'TINKY WINKY CIĘ WIDZI! UCIEKAJ DO BUNKRA!';
-    // Gdy Cię widzi lub goni - odtwarzaj muzykę pościgu w kółko
-    startChaseMusic();
+    startChaseSound();
   } else if (chaseMemoryTimer > 0) {
     chaseMemoryTimer -= dt;
     alertBox.textContent = 'Zgubiłeś go z oczu... ukryj się!';
-    // Dalej goni przez czas pamięci - muzyka dalej gra w kółko
-    startChaseMusic();
+    startChaseSound();
   } else {
     alertBox.textContent = '';
-    // Przestał Cię gonić - muzyka natychmiast przestaje grać
-    stopChaseMusic();
+    stopChaseSound();
     if (enemyRoot.position.distanceTo(enemyTarget) < 2.5) {
       enemyTarget.set((Math.random() - 0.5) * 80, 0, (Math.random() - 0.5) * 80);
     }
@@ -843,14 +866,14 @@ function updateEnemyAI(dt) {
       enemyRoot.lookAt(enemyRoot.position.clone().add(dir));
     } else {
       chaseMemoryTimer = 0;
-      stopChaseMusic();
+      stopChaseSound();
       enemyTarget.set((Math.random() - 0.5) * 65, 0, 28);
     }
   }
 
   if (!isInsideBunker(playerRig.position) && enemyRoot.position.distanceTo(playerRig.position) < 1.35) {
     chaseMemoryTimer = 0;
-    stopChaseMusic();
+    stopChaseSound();
     playerRig.position.set(0, heightOffset, 1.5);
     playerVelocity.set(0, 0, 0);
 
@@ -881,7 +904,7 @@ const playerAvatar = createLeglessTeletubbyCharacter(true);
 playerAvatar.head.visible = false;
 playerRig.add(playerAvatar.root);
 
-// Ładowanie modelu gracza OBJ (White_Tubby_Gorilla.obj) z modyfikacją siatki: troszeczkę węższy tułów i trochę dłuższe ręce
+// Ładowanie modelu gracza OBJ (White_Tubby_Gorilla.obj) - troszeczkę mniejsza szerokość i dłuższe ręce
 function applyPlayerObjBody(obj) {
   obj.traverse(child => {
     if (child.isMesh) {
@@ -895,10 +918,8 @@ function applyPlayerObjBody(obj) {
           let z = pos.getZ(i);
 
           if (Math.abs(x) <= 0.255) {
-            // Troszeczkę zmniejszona szerokość tułowia
             x *= 0.86;
           } else {
-            // Trochę dłuższe ręce
             x *= 1.12;
             if (y < 0.58) {
               y = 0.58 + (y - 0.58) * 1.25;
@@ -981,7 +1002,6 @@ function createBigGloveHand(isLeft) {
   thumb.rotation.x = 0.5;
   handGroup.add(thumb);
 
-  // Trochę dłuższe ręce gracza VR
   handGroup.position.set(0, 0, -0.18);
 
   return { group: handGroup, mat: mat };
