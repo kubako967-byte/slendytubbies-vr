@@ -8,14 +8,14 @@
   body {
     margin: 0;
     overflow: hidden;
-    background-color: #2b3545;
+    background-color: #87ceeb;
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
     color: #e0e0e0;
   }
   #loading-screen {
     position: fixed;
     inset: 0;
-    background: radial-gradient(circle at center, #2c3e55 0%, #16202e 100%);
+    background: radial-gradient(circle at center, #3a6085 0%, #1c3147 100%);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -24,49 +24,49 @@
     transition: opacity 0.5s ease;
   }
   #loading-screen h2 {
-    color: #c47aff;
+    color: #ffffff;
     margin-bottom: 12px;
     font-size: 26px;
   }
   #progress-container {
     width: 320px;
     height: 12px;
-    background: #1a112b;
+    background: #1a2a3b;
     border-radius: 6px;
     overflow: hidden;
-    border: 1px solid #593385;
+    border: 1px solid #6ba4d9;
   }
   #progress-bar {
     width: 10%;
     height: 100%;
-    background: linear-gradient(90deg, #8c44ff, #ff66cc);
+    background: linear-gradient(90deg, #4db8ff, #ff66cc);
     transition: width 0.25s ease;
   }
   #loading-text {
     margin-top: 10px;
     font-size: 13px;
-    color: #d0d8e8;
+    color: #e6f2ff;
   }
   #ui-overlay {
     position: absolute;
     top: 20px;
     left: 20px;
-    background: rgba(10, 7, 18, 0.88);
+    background: rgba(15, 22, 36, 0.85);
     padding: 18px;
     border-radius: 10px;
-    border: 1px solid #593385;
+    border: 1px solid #5c8ab8;
     max-width: 410px;
     pointer-events: none;
     z-index: 10;
-    box-shadow: 0 4px 20px rgba(0,0,0,0.7);
+    box-shadow: 0 4px 20px rgba(0,0,0,0.45);
   }
-  h1 { margin: 0 0 8px 0; font-size: 21px; color: #c47aff; }
+  h1 { margin: 0 0 8px 0; font-size: 21px; color: #7cc4ff; }
   p, li { font-size: 13px; line-height: 1.45; }
   ul { padding-left: 18px; margin: 8px 0; }
   #score-board { margin-top: 10px; font-size: 17px; font-weight: bold; color: #ff66cc; }
   #money-board { margin-top: 4px; font-size: 18px; font-weight: bold; color: #4dff88; }
   #backpack-board { margin-top: 4px; font-size: 14px; font-weight: bold; color: #ffbb33; }
-  #alert-box { margin-top: 6px; font-size: 15px; font-weight: bold; color: #ff3333; min-height: 20px; }
+  #alert-box { margin-top: 6px; font-size: 15px; font-weight: bold; color: #ff4444; min-height: 20px; }
   #vr-status { margin-top: 6px; font-size: 12px; color: #7ce38b; }
 </style>
 
@@ -89,10 +89,10 @@
 
 <div id="ui-overlay">
   <h1>Bunkier Kremików VR</h1>
-  <p>Mglisty dzień w dolinie Mainland. Załóż gogle VR (kliknij <b>ENTER VR</b> na dole ekranu), zbieraj <b>kremiki</b> i wrzucaj do maszyny w bunkrze (<b>1 kremik = 1 $</b>). Za <b>10 $</b> kupisz <b>Plecak</b> na stoisku w bunkrze!</p>
+  <p>Jasny, mglisty dzień w dolinie Mainland. Załóż gogle VR (kliknij <b>ENTER VR</b> na dole ekranu), zbieraj <b>kremiki</b> i wrzucaj do maszyny w bunkrze (<b>1 kremik = 1 $</b>). Za <b>10 $</b> kupisz <b>Plecak</b> na stoisku w bunkrze!</p>
   <ul>
     <li><b>Ręka vs Plecak:</b> W ręce mieścisz tylko <b>1 kremik</b>. Trzymając <b>Plecak</b> w ręce i dotykając nim kremików, zbierasz do <b>5 sztuk</b> naraz!</li>
-    <li><b>Poruszanie i Skok (VR):</b> Dotknij ziemi rękami (zmienią kolor na pomarańczowy) i odpychaj się w dół / do tyłu aby biec i lekko skakać, albo użyj <b>lewej gałki</b>.</li>
+    <li><b>Poruszanie i Skok (VR):</b> Dotknij ziemi rękami (zmienią kolor na pomarańczowy) i uderz / odepchnij się w dół lub do tyłu aby podskoczyć i biec, albo użyj <b>lewej gałki</b>.</li>
     <li><b>Chwytanie (VR):</b> <b>Spust (Trigger)</b> – chwyć kremik lub kup/chwyć plecak przy stoisku.</li>
     <li><b>Obrót i kalibracja (VR):</b> <b>Prawa gałka</b> – obrót skokowy. <b>Przycisk A / X</b> – kalibracja wysokości.</li>
   </ul>
@@ -202,15 +202,17 @@ function playBuySound() {
   osc.stop(now + 0.45);
 }
 
-// --- SCENA, KAMERA I RENDERER WEBXR (JASNO Z WIDOCZNĄ MGŁĄ) ---
+// --- SCENA, KAMERA I RENDERER WEBXR (JASNY DZIEŃ + MGŁA) ---
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x9fb2c7);
-scene.fog = new THREE.FogExp2(0x9fb2c7, 0.036);
+scene.background = new THREE.Color(0xc7dcf0);
+scene.fog = new THREE.FogExp2(0xc7dcf0, 0.032);
 
-const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 150);
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 160);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
 document.body.appendChild(renderer.domElement);
@@ -223,15 +225,20 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.target.set(0, 1.15, 0);
 
-// --- JASNE OŚWIETLENIE DZIENNE W MGLE ---
-scene.add(new THREE.HemisphereLight(0xdce8f7, 0x3b4d38, 1.6));
-const sunLight = new THREE.DirectionalLight(0xfff5e0, 1.45);
-sunLight.position.set(35, 65, 25);
+// --- MOCNE OŚWIETLENIE DZIENNE ---
+const ambientLight = new THREE.AmbientLight(0xffffff, 1.1);
+scene.add(ambientLight);
+
+const hemiLight = new THREE.HemisphereLight(0xeef6ff, 0x5c7a52, 1.8);
+scene.add(hemiLight);
+
+const sunLight = new THREE.DirectionalLight(0xfffbe8, 2.2);
+sunLight.position.set(35, 70, 30);
 scene.add(sunLight);
 
 const sunMesh = new THREE.Mesh(
   new THREE.SphereGeometry(6, 16, 16),
-  new THREE.MeshBasicMaterial({ color: 0xfffae6, fog: false })
+  new THREE.MeshBasicMaterial({ color: 0xfffce0, fog: false })
 );
 sunMesh.position.set(55, 85, -80);
 scene.add(sunMesh);
@@ -241,12 +248,12 @@ setProgress(45, 'Budowanie doliny Mainland i bunkra...');
 // --- TEREN I DOLINA MAINLAND ---
 const ground = new THREE.Mesh(
   new THREE.PlaneGeometry(240, 240),
-  new THREE.MeshStandardMaterial({ color: 0x385e36, roughness: 0.9 })
+  new THREE.MeshStandardMaterial({ color: 0x4b8244, roughness: 0.85 })
 );
 ground.rotation.x = -Math.PI / 2;
 scene.add(ground);
 
-const pathMat = new THREE.MeshStandardMaterial({ color: 0x6b5a4b, roughness: 0.95 });
+const pathMat = new THREE.MeshStandardMaterial({ color: 0x8a7560, roughness: 0.9 });
 const mainPath = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 65), pathMat);
 mainPath.rotation.x = -Math.PI / 2;
 mainPath.position.set(0, 0.01, 35);
@@ -257,7 +264,7 @@ crossPath.rotation.x = -Math.PI / 2;
 crossPath.position.set(0, 0.01, 22);
 scene.add(crossPath);
 
-const hillMat = new THREE.MeshStandardMaterial({ color: 0x2d4d2c, roughness: 0.95 });
+const hillMat = new THREE.MeshStandardMaterial({ color: 0x3c6b36, roughness: 0.9 });
 const hillGeo = new THREE.ConeGeometry(22, 18, 7);
 for (let i = 0; i < 20; i++) {
   const angle = (i / 20) * Math.PI * 2;
@@ -271,9 +278,9 @@ for (let i = 0; i < 20; i++) {
 const BUNKER_BOUNDS = { minX: -4.2, maxX: 4.2, minZ: -4.2, maxZ: 4.2 };
 const obstacles = [];
 const wallColliders = [];
-const concreteMat = new THREE.MeshStandardMaterial({ color: 0x5c626e, roughness: 0.85 });
-const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x2c3038, roughness: 0.6, metalness: 0.4 });
-const floorTileMat = new THREE.MeshStandardMaterial({ color: 0x3e424a, roughness: 0.7 });
+const concreteMat = new THREE.MeshStandardMaterial({ color: 0x777f8c, roughness: 0.8 });
+const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x3b404a, roughness: 0.55, metalness: 0.35 });
+const floorTileMat = new THREE.MeshStandardMaterial({ color: 0x565c66, roughness: 0.7 });
 
 const bunkerFloor = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.06, 8.6), floorTileMat);
 bunkerFloor.position.set(0, 0.02, 0);
@@ -307,7 +314,7 @@ const pillarPositions = [
 ];
 pillarPositions.forEach(p => createBunkerWall(0.55, 3.6, 0.55, p[0], 1.8, p[1], darkMetalMat, false));
 
-const interiorLight = new THREE.PointLight(0xffd299, 2.8, 12);
+const interiorLight = new THREE.PointLight(0xfff0d4, 3.5, 14);
 interiorLight.position.set(0, 3.1, 0);
 scene.add(interiorLight);
 
@@ -329,7 +336,7 @@ let totalDelivered = 0;
 const machineGroup = new THREE.Group();
 machineGroup.position.set(-1.3, 0.05, -3.3);
 
-const mBody = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.4, 1.1), new THREE.MeshStandardMaterial({ color: 0x5c2b96, roughness: 0.5 }));
+const mBody = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.4, 1.1), new THREE.MeshStandardMaterial({ color: 0x6a35ad, roughness: 0.5 }));
 mBody.position.y = 1.2;
 machineGroup.add(mBody);
 
@@ -387,12 +394,12 @@ stallGroup.position.set(2.1, 0.05, -2.9);
 
 const counterMesh = new THREE.Mesh(
   new THREE.BoxGeometry(1.8, 0.95, 1.0),
-  new THREE.MeshStandardMaterial({ color: 0x73492a, roughness: 0.8 })
+  new THREE.MeshStandardMaterial({ color: 0x8a5832, roughness: 0.8 })
 );
 counterMesh.position.y = 0.475;
 stallGroup.add(counterMesh);
 
-const postMat = new THREE.MeshStandardMaterial({ color: 0x4d301b });
+const postMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21 });
 const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 8), postMat);
 postL.position.set(-0.8, 1.1, -0.4);
 const postR = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 8), postMat);
@@ -445,8 +452,8 @@ updateStallSign();
 scene.add(stallGroup);
 
 const backpackGroup = new THREE.Group();
-const bpBody = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.44, 0.24), new THREE.MeshStandardMaterial({ color: 0xd97724, roughness: 0.7 }));
-const bpPocket = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.08), new THREE.MeshStandardMaterial({ color: 0x8c4611, roughness: 0.7 }));
+const bpBody = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.44, 0.24), new THREE.MeshStandardMaterial({ color: 0xe68129, roughness: 0.7 }));
+const bpPocket = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.08), new THREE.MeshStandardMaterial({ color: 0x9c4e14, roughness: 0.7 }));
 bpPocket.position.set(0, -0.06, 0.14);
 const bpHandle = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.02, 8, 16, Math.PI), new THREE.MeshStandardMaterial({ color: 0x222222 }));
 bpHandle.position.set(0, 0.22, 0);
@@ -459,10 +466,10 @@ scene.add(backpackGroup);
 setProgress(70, 'Generowanie lasu i kremików...');
 
 // --- LAS, RUINY I KREMIKI ---
-const trunkMat = new THREE.MeshStandardMaterial({ color: 0x473325, roughness: 0.9 });
-const leavesMat = new THREE.MeshStandardMaterial({ color: 0x234a27, roughness: 0.85 });
-const rockMat = new THREE.MeshStandardMaterial({ color: 0x62656e, roughness: 0.9 });
-const ruinMat = new THREE.MeshStandardMaterial({ color: 0x73707d, roughness: 0.9 });
+const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4230, roughness: 0.9 });
+const leavesMat = new THREE.MeshStandardMaterial({ color: 0x2f6934, roughness: 0.85 });
+const rockMat = new THREE.MeshStandardMaterial({ color: 0x7b7f8a, roughness: 0.9 });
+const ruinMat = new THREE.MeshStandardMaterial({ color: 0x8a8696, roughness: 0.9 });
 
 const ruinLocations = [
   { x: -18, z: 16, rot: 0.4 },
@@ -528,7 +535,7 @@ const bowls = [];
 const bowlGeo = new THREE.CylinderGeometry(0.24, 0.15, 0.16, 14);
 const bowlMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
 const creamGeo = new THREE.CylinderGeometry(0.21, 0.21, 0.05, 14);
-const creamMat = new THREE.MeshStandardMaterial({ color: 0xff66cc, emissive: 0xcc2288, emissiveIntensity: 0.7 });
+const creamMat = new THREE.MeshStandardMaterial({ color: 0xff66cc, emissive: 0xcc2288, emissiveIntensity: 0.6 });
 
 function spawnBowlInForest(bowlGroup) {
   const angle = Math.random() * Math.PI * 2;
@@ -863,9 +870,6 @@ mtlLoader.load('material.mtl', function(materials) {
   });
 });
 
-const playerTorch = new THREE.PointLight(0xd8c8ff, 0.5, 9);
-playerTorch.position.set(0, 1.15, 0);
-playerRig.add(playerTorch);
 scene.add(playerRig);
 
 function createBigGloveHand(isLeft) {
@@ -1045,12 +1049,12 @@ function resolveCollisions() {
   }
 }
 
-// --- PORUSZANIE VR (DELIKATNY SKOK, ZATRZYMANIE PO DOTKNIĘCIU ZIEMI Z ZACHOWANIEM SKOKU) ---
+// --- PORUSZANIE VR (POPRAWIONY SKOK GORILLA TAG + WYHAMOWANIE NA ZIEMI) ---
 const prevLeftLocalRotated = new THREE.Vector3();
 const prevRightLocalRotated = new THREE.Vector3();
 let firstFrameVR = true;
 let snapTurnCooldown = 0;
-const GRAVITY = -16.0;
+const GRAVITY = -14.0;
 
 function getRotatedLocalHandPos(controller) {
   return controller.position.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), playerRig.rotation.y);
@@ -1109,48 +1113,50 @@ function updateVRLocomotion(dt) {
     firstFrameVR = false;
   }
 
-  const leftTouchingGround = leftWorld.y <= HAND_RADIUS + 0.04;
-  const rightTouchingGround = rightWorld.y <= HAND_RADIUS + 0.04;
+  const leftTouchingGround = leftWorld.y <= HAND_RADIUS + 0.08;
+  const rightTouchingGround = rightWorld.y <= HAND_RADIUS + 0.08;
 
   leftHand.mat.color.setHex(leftTouchingGround ? 0xff8822 : 0xd8dadf);
   rightHand.mat.color.setHex(rightTouchingGround ? 0xff8822 : 0xd8dadf);
 
-  // Delikatne odbicie i niski, naturalny skok
-  const HORIZONTAL_BOUNCE = 0.52;
-  const JUMP_BOUNCE = 0.45;
+  const HORIZONTAL_BOUNCE = 0.55;
+  const JUMP_BOUNCE = 0.72;
   const MAX_HORIZONTAL_SPEED = 4.6;
-  const MAX_JUMP_SPEED = 3.2;
+  const MAX_JUMP_SPEED = 3.6;
 
   if (leftTouchingGround || rightTouchingGround) {
     const delta = new THREE.Vector3();
 
-    if (leftTouchingGround) {
+    if (leftTouchingGround && rightTouchingGround) {
+      const dL = new THREE.Vector3().subVectors(prevLeftLocalRotated, currLeftLocalRot);
+      const dR = new THREE.Vector3().subVectors(prevRightLocalRotated, currRightLocalRot);
+      delta.copy(dL.lengthSq() > dR.lengthSq() ? dL : dR);
+    } else if (leftTouchingGround) {
       delta.subVectors(prevLeftLocalRotated, currLeftLocalRot);
     } else {
       delta.subVectors(prevRightLocalRotated, currRightLocalRot);
     }
 
-    if (delta.length() < 0.45) {
-      if (delta.y < 0) delta.y = 0;
+    if (delta.length() < 0.5) {
+      const safeDt = Math.max(dt, 0.011);
 
-      // Gdy dotkniesz ziemi rękami bez odpychania, poprzedni pęd lotu natychmiast wygasa (speed spada),
-      // ale nowe odepchnięcie rękami cały czas nadaje nowy ruch i pozwala skakać dalej!
       playerRig.position.x += delta.x;
       playerRig.position.z += delta.z;
-      playerRig.position.y += delta.y * 0.6;
 
-      const safeDt = Math.max(dt, 0.01);
       const targetVx = (delta.x / safeDt) * HORIZONTAL_BOUNCE;
       const targetVz = (delta.z / safeDt) * HORIZONTAL_BOUNCE;
-      const targetVy = (delta.y / safeDt) * JUMP_BOUNCE;
 
-      // Płynne przejęcie prędkości z dłoni (gdy ręka stoi w miejscu na ziemi -> speed spada do 0)
-      playerVelocity.x = THREE.MathUtils.lerp(playerVelocity.x, targetVx, 0.65);
-      playerVelocity.z = THREE.MathUtils.lerp(playerVelocity.z, targetVz, 0.65);
+      playerVelocity.x = THREE.MathUtils.lerp(playerVelocity.x, targetVx, 0.75);
+      playerVelocity.z = THREE.MathUtils.lerp(playerVelocity.z, targetVz, 0.75);
 
-      if (targetVy > 0.35) {
-        playerVelocity.y = Math.min(targetVy, MAX_JUMP_SPEED);
-      } else if (playerRig.position.y <= heightOffset + 0.02) {
+      if (delta.y > 0.004) {
+        const jumpVel = (delta.y / safeDt) * JUMP_BOUNCE;
+        playerVelocity.y = Math.min(jumpVel, MAX_JUMP_SPEED);
+        playerRig.position.y += playerVelocity.y * dt;
+      } else if (playerRig.position.y > heightOffset) {
+        playerVelocity.y += GRAVITY * dt;
+        playerRig.position.y += playerVelocity.y * dt;
+      } else {
         playerVelocity.y = 0;
       }
 
@@ -1162,19 +1168,17 @@ function updateVRLocomotion(dt) {
       }
     }
   } else {
-    // W powietrzu: ciało leci bezwładnie (z powolnym spadkiem prędkości) aż do ponownego dotknięcia ziemi rękami
     playerRig.position.addScaledVector(playerVelocity, dt);
 
     if (playerRig.position.y > heightOffset) {
       playerVelocity.y += GRAVITY * dt;
     }
 
-    const airDrag = Math.pow(0.72, dt);
+    const airDrag = Math.pow(0.75, dt);
     playerVelocity.x *= airDrag;
     playerVelocity.z *= airDrag;
   }
 
-  // Ograniczenie podłogi
   if (playerRig.position.y < heightOffset) {
     playerRig.position.y = heightOffset;
     if (playerVelocity.y < 0) playerVelocity.y = 0;
