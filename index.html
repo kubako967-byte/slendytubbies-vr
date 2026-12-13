@@ -867,7 +867,7 @@ function updateEnemyAI(dt) {
   }
 }
 
-// --- GRACZ VR, KONTROLERY I RĘCE ---
+// --- GRACZ VR, KONTROLERY I CAŁE RĘCE ---
 let heightOffset = 0;
 const HAND_RADIUS = 0.18;
 const playerRig = new THREE.Group();
@@ -880,9 +880,7 @@ const playerAvatar = createLeglessTeletubbyCharacter(true);
 playerAvatar.head.visible = false;
 playerRig.add(playerAvatar.root);
 
-// Kontener na wyśrodkowany model OBJ brzucha gracza
 const playerBodyModelHolder = new THREE.Group();
-let playerBodyHeight = 0.72;
 
 function applyPlayerObjBody(obj) {
   obj.traverse(child => {
@@ -936,9 +934,8 @@ function applyPlayerObjBody(obj) {
   const center = new THREE.Vector3();
   scaledBox.getCenter(center);
 
-  // Punkt (0,0,0) kontenera ustawiamy na samą górę tułowia (szyję), żeby zawsze wisiał idealnie pod głową
+  // Ustawiamy środek i górę modelu na (0,0,0), żeby wisiał idealnie pod szyją
   obj.position.set(-center.x, -scaledBox.max.y, -center.z);
-  playerBodyHeight = scaledBox.max.y - scaledBox.min.y;
 
   playerBodyModelHolder.clear();
   playerBodyModelHolder.add(obj);
@@ -989,6 +986,22 @@ function createBigGloveHand(isLeft) {
   handGroup.userData.mat = mat;
   return handGroup;
 }
+
+// Tworzenie całych rąk (ramię + przedramię) łączących barki z dłońmi VR
+const armMat = new THREE.MeshStandardMaterial({ color: 0xd8dadf, roughness: 0.75 });
+const playerArms = [];
+
+function createFullArm() {
+  const armGroup = new THREE.Group();
+  const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 1, 12), armMat);
+  const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 12), armMat);
+  const foreArm = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.095, 1, 12), armMat);
+  armGroup.add(upperArm, elbowJoint, foreArm);
+  playerRig.add(armGroup);
+  return { group: armGroup, upperArm, elbowJoint, foreArm };
+}
+
+playerArms.push(createFullArm(), createFullArm());
 
 const controllers = [];
 const handStates = [
@@ -1061,15 +1074,23 @@ for (let i = 0; i < 2; i++) {
   });
 }
 
-// --- FIZYKA RUCHU VR I POZYCJONOWANIE CIAŁA (BRZUCHA) W GRACZU ---
+// --- FIZYKA RUCHU VR, POZYCJONOWANIE CIAŁA (BRZUCHA) I CAŁYCH RĄK ---
 let snapTurnCooldown = 0;
 let calibrateCooldown = 0;
+const _upAxis = new THREE.Vector3(0, 1, 0);
+
+function positionLimbSegment(mesh, startPos, endPos) {
+  const dir = new THREE.Vector3().subVectors(endPos, startPos);
+  const len = dir.length();
+  if (len < 0.001) return;
+  mesh.position.copy(startPos).addScaledVector(dir, 0.5);
+  mesh.scale.set(1, len, 1);
+  mesh.quaternion.setFromUnitVectors(_upAxis, dir.normalize());
+}
 
 function updatePlayerBodyTransform() {
-  // Pobieramy pozycję gogli (oczu) w układzie playerRig
   const headPos = camera.position;
 
-  // Kierunek patrzenia poziomo (do przodu i do tyłu)
   const headForward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
   headForward.y = 0;
   if (headForward.lengthSq() > 0.001) {
@@ -1078,20 +1099,56 @@ function updatePlayerBodyTransform() {
     headForward.set(0, 0, -1);
   }
 
-  // Tułów ustawiamy idealnie pod szyją i lekko cofnięty względem oczu (0.06m),
-  // żeby był "w graczu" (jak prawdziwy brzuch), a nie wysunięty przed oczy lub pod podłogą
-  playerAvatar.root.position.x = headPos.x - headForward.x * 0.06;
-  playerAvatar.root.position.z = headPos.z - headForward.z * 0.06;
+  const headRight = new THREE.Vector3().crossVectors(headForward, _upAxis).normalize();
 
+  // Ciało ustawione minimalnie wyżej i lekko dalej do tyłu (-0.18m), żeby nie zasłaniało wzroku i dobrze leżało
+  const bodyCenterX = headPos.x - headForward.x * 0.18;
+  const bodyCenterZ = headPos.z - headForward.z * 0.18;
+  playerAvatar.root.position.x = bodyCenterX;
+  playerAvatar.root.position.z = bodyCenterZ;
+
+  // Minimalnie wyżej niż poprzednio (-0.09m pod oczami dla modelu OBJ)
+  const shoulderY = headPos.y - 0.14;
   if (playerBodyModelHolder.children.length > 0) {
-    // Dla modelu OBJ (punkt 0 jest na górze szyi) zawieszamy go 0.16m poniżej linii oczu
-    playerAvatar.root.position.y = headPos.y - 0.16;
+    playerAvatar.root.position.y = headPos.y - 0.09;
   } else {
-    // Dla modelu zapasowego (punkt 0 jest na dole tułowia) ustawiamy go tak, by szyja była 0.16m pod oczami
-    playerAvatar.root.position.y = headPos.y - 0.72;
+    playerAvatar.root.position.y = headPos.y - 0.65;
   }
 
   playerAvatar.root.rotation.y = Math.atan2(headForward.x, headForward.z);
+
+  // Aktualizacja całych rąk (od barków do dłoni VR)
+  for (let i = 0; i < 2; i++) {
+    const arm = playerArms[i];
+    const ctrl = controllers[i];
+
+    // Ukryj całe ręce na komputerze (gdy gogle VR nie są aktywne)
+    if (!renderer.xr.isPresenting) {
+      arm.group.visible = false;
+      continue;
+    }
+    arm.group.visible = true;
+
+    const sideSign = (i === 0) ? -1 : 1; // 0 = lewa, 1 = prawa
+    const shoulderPos = new THREE.Vector3(
+      bodyCenterX + headRight.x * (0.24 * sideSign),
+      shoulderY,
+      bodyCenterZ + headRight.z * (0.24 * sideSign)
+    );
+
+    const handPos = ctrl.position.clone();
+
+    // Obliczenie pozycji łokcia (lekko w dół i na zewnątrz)
+    const midPoint = new THREE.Vector3().addVectors(shoulderPos, handPos).multiplyScalar(0.5);
+    const elbowPos = midPoint.clone()
+      .addScaledVector(headRight, 0.08 * sideSign)
+      .addScaledVector(headForward, -0.06);
+    elbowPos.y -= 0.07;
+
+    arm.elbowJoint.position.copy(elbowPos);
+    positionLimbSegment(arm.upperArm, shoulderPos, elbowPos);
+    positionLimbSegment(arm.foreArm, elbowPos, handPos);
+  }
 }
 
 function updatePlayerMovement(dt) {
