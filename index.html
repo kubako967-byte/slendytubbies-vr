@@ -92,7 +92,7 @@
   <p>Jasny, mglisty dzień w dolinie Mainland. Załóż gogle VR (kliknij <b>ENTER VR</b> na dole ekranu), zbieraj <b>kremiki</b> i wrzucaj do maszyny w bunkrze (<b>1 kremik = 1 $</b>). Za <b>10 $</b> kupisz <b>Plecak</b> na stoisku w bunkrze!</p>
   <ul>
     <li><b>Ręka vs Plecak:</b> W ręce mieścisz tylko <b>1 kremik</b>. Trzymając <b>Plecak</b> w ręce i dotykając nim kremików, zbierasz do <b>5 sztuk</b> naraz!</li>
-    <li><b>Poruszanie i Skok (VR):</b> Dotknij ziemi rękami (zmienią kolor na pomarańczowy) i uderz / odepchnij się w dół lub do tyłu aby podskoczyć i biec, albo użyj <b>lewej gałki</b>.</li>
+    <li><b>Poruszanie i Skok (VR):</b> Dotknij ziemi rękami (zmienią kolor na pomarańczowy) i uderz / odepchnij się w dół lub do tyłu aby podskoczyć i biec!</li>
     <li><b>Chwytanie (VR):</b> <b>Spust (Trigger)</b> – chwyć kremik lub kup/chwyć plecak przy stoisku.</li>
     <li><b>Obrót i kalibracja (VR):</b> <b>Prawa gałka</b> – obrót skokowy. <b>Przycisk A / X</b> – kalibracja wysokości.</li>
   </ul>
@@ -129,9 +129,8 @@ let chaseLoopTimer = null;
 let activeChaseOsc = null;
 let activeChaseGain = null;
 
-// Plik znajduje się w głównym katalogu obok index.html
 const chaseAudio = new Audio('./Slendytubbies Tinky Winky - QuickSounds.com.mp3');
-chaseAudio.loop = true; // Gdy skończy grać podczas pościgu, zaczyna od początku
+chaseAudio.loop = true;
 chaseAudio.volume = 0.85;
 chaseAudio.preload = 'auto';
 
@@ -140,7 +139,6 @@ chaseAudio.addEventListener('canplaythrough', () => {
   isMp3Ready = true;
 }, { once: true });
 
-// Dodatkowe zabezpieczenie zapętlenia, gdyby przeglądarka zignorowała .loop
 chaseAudio.addEventListener('ended', () => {
   if (isBeingChased) {
     chaseAudio.currentTime = 0;
@@ -984,8 +982,8 @@ function createBigGloveHand(isLeft) {
 
 const controllers = [];
 const handStates = [
-  { prevPos: new THREE.Vector3(), hasPrev: false, wasTouching: false, jumpCooldown: 0, mesh: null, inputSource: null },
-  { prevPos: new THREE.Vector3(), hasPrev: false, wasTouching: false, jumpCooldown: 0, mesh: null, inputSource: null }
+  { prevLocalPos: new THREE.Vector3(), hasPrev: false, jumpCooldown: 0, mesh: null, inputSource: null },
+  { prevLocalPos: new THREE.Vector3(), hasPrev: false, jumpCooldown: 0, mesh: null, inputSource: null }
 ];
 
 for (let i = 0; i < 2; i++) {
@@ -1053,7 +1051,7 @@ for (let i = 0; i < 2; i++) {
   });
 }
 
-// --- FIZYKA RUCHU VR (NAPRAWIONY POJEDYNCZY SKOK BEZ PODSKAKIWANIA W MIEJSCU) ---
+// --- FIZYKA RUCHU VR (TYLKO ODPYCHANIE RĘKAMI JAK W GORILLA TAG, BEZ LEWEJ GAŁKI) ---
 let snapTurnCooldown = 0;
 let calibrateCooldown = 0;
 
@@ -1061,37 +1059,52 @@ function updatePlayerMovement(dt) {
   if (snapTurnCooldown > 0) snapTurnCooldown -= dt;
   if (calibrateCooldown > 0) calibrateCooldown -= dt;
 
-  const isOnGround = playerRig.position.y <= heightOffset + 0.02;
+  const isOnGround = playerRig.position.y <= heightOffset + 0.03;
 
   for (let i = 0; i < 2; i++) {
     const ctrl = controllers[i];
     const state = handStates[i];
     if (state.jumpCooldown > 0) state.jumpCooldown -= dt;
 
+    // Używamy lokalnej pozycji kontrolera w playerRig (odpornej na przesunięcia samego riga)
+    const currentLocalPos = ctrl.position.clone();
     const worldPos = new THREE.Vector3();
     ctrl.getWorldPosition(worldPos);
 
     if (!state.hasPrev) {
-      state.prevPos.copy(worldPos);
+      state.prevLocalPos.copy(currentLocalPos);
       state.hasPrev = true;
       continue;
     }
 
-    const handDelta = new THREE.Vector3().subVectors(worldPos, state.prevPos);
-    state.prevPos.copy(worldPos);
+    // Ruch dłoni względem ciała gracza
+    const localDelta = new THREE.Vector3().subVectors(currentLocalPos, state.prevLocalPos);
+    state.prevLocalPos.copy(currentLocalPos);
 
-    const isTouchingFloor = worldPos.y <= HAND_RADIUS + 0.03;
+    // Wykrywanie dotknięcia ziemi (z lekkim zapasem, aby łatwo było dosięgnąć podłoża w goglach)
+    const isTouchingFloor = worldPos.y <= HAND_RADIUS + 0.08;
 
     if (isTouchingFloor) {
       state.mesh.userData.mat.color.setHex(0xff8833);
 
+      // Odepchnięcie działa, gdy gracz jest na ziemi i minął cooldown poprzedniego skoku
       if (state.jumpCooldown <= 0 && isOnGround) {
-        const pushSpeed = -handDelta.y / Math.max(dt, 0.008);
-        if (pushSpeed > 0.65) {
-          playerVelocity.x = THREE.MathUtils.clamp((-handDelta.x / dt) * 1.15, -6.5, 6.5);
-          playerVelocity.z = THREE.MathUtils.clamp((-handDelta.z / dt) * 1.15, -6.5, 6.5);
-          playerVelocity.y = THREE.MathUtils.clamp(pushSpeed * 1.35, 3.2, 6.2);
+        const downwardSpeed = -localDelta.y / Math.max(dt, 0.008);
+        const horizDelta = new THREE.Vector3(localDelta.x, 0, localDelta.z);
+        const horizSpeed = horizDelta.length() / Math.max(dt, 0.008);
 
+        // Wybicie przy uderzeniu dłonią w dół lub przeciągnięciu dłoni po ziemi do tyłu
+        if (downwardSpeed > 0.35 || horizSpeed > 0.45) {
+          // Przekształcamy ruch dłoni z układu gracza na układ świata
+          const worldPushDir = horizDelta.clone().applyQuaternion(playerRig.quaternion);
+          playerVelocity.x = THREE.MathUtils.clamp((-worldPushDir.x / dt) * 1.35, -7.5, 7.5);
+          playerVelocity.z = THREE.MathUtils.clamp((-worldPushDir.z / dt) * 1.35, -7.5, 7.5);
+
+          // Pojedynczy skok w górę (brak wielokrotnego podskakiwania w miejscu)
+          const jumpImpulse = Math.max(downwardSpeed * 1.4, horizSpeed * 0.85);
+          playerVelocity.y = THREE.MathUtils.clamp(jumpImpulse, 3.0, 6.2);
+
+          // Blokada kolejnego odbicia na 0.32 sekundy
           state.jumpCooldown = 0.32;
           handStates[1 - i].jumpCooldown = 0.32;
         }
@@ -1100,26 +1113,11 @@ function updatePlayerMovement(dt) {
       state.mesh.userData.mat.color.setHex(0xd8dadf);
     }
 
-    state.wasTouching = isTouchingFloor;
-
+    // Obsługa prawej gałki (obrót skokowy) i przycisków A/X (kalibracja) - lewa gałka wyłączona
     const src = state.inputSource;
     if (src && src.gamepad) {
       const axes = src.gamepad.axes;
       const buttons = src.gamepad.buttons;
-
-      if (i === 0 && axes.length >= 4) {
-        const moveX = axes[2];
-        const moveZ = axes[3];
-        if (Math.abs(moveX) > 0.15 || Math.abs(moveZ) > 0.15) {
-          const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
-          forward.y = 0;
-          forward.normalize();
-          const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
-
-          playerRig.position.addScaledVector(forward, -moveZ * 3.8 * dt);
-          playerRig.position.addScaledVector(right, moveX * 3.8 * dt);
-        }
-      }
 
       if (i === 1 && axes.length >= 4) {
         const turnX = axes[2];
@@ -1137,12 +1135,14 @@ function updatePlayerMovement(dt) {
     }
   }
 
+  // Grawitacja i tarcie
   playerVelocity.y -= 14.5 * dt;
-  playerVelocity.x *= Math.pow(0.08, dt);
-  playerVelocity.z *= Math.pow(0.08, dt);
+  playerVelocity.x *= Math.pow(0.06, dt);
+  playerVelocity.z *= Math.pow(0.06, dt);
 
   const nextPos = playerRig.position.clone().addScaledVector(playerVelocity, dt);
 
+  // Kolizje ze ścianami bunkra
   const playerBox = new THREE.Box3(
     new THREE.Vector3(nextPos.x - 0.28, nextPos.y + 0.1, nextPos.z - 0.28),
     new THREE.Vector3(nextPos.x + 0.28, nextPos.y + 1.5, nextPos.z + 0.28)
