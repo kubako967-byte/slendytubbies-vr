@@ -741,6 +741,10 @@ function finishLoading(statusMsg) {
   }
 }
 
+// OBJ Tinky Winky is not driven by a GLTF mixer; keep this null so the
+// render loop can safely skip optional GLTF animation updates.
+let enemyMixer = null;
+
 // --- LOAD TINKY WINKY MONSTER (the user's Tinky_Winky.obj model) ---
 const enemyRoot = new THREE.Group();
 enemyRoot.position.set(0, 0, -28);
@@ -1418,7 +1422,7 @@ renderer.setAnimationLoop(() => {
 
   if (enemyMixer) {
     enemyMixer.update(dt);
-    groundEnemyModel();
+    if (typeof groundEnemyModel === 'function') groundEnemyModel();
   }
 
   updateVRMovementAndAvatar(dt);
