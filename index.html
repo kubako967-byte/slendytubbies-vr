@@ -741,97 +741,88 @@ function finishLoading(statusMsg) {
   }
 }
 
-// --- ŁADOWANIE MODELU POTWORA ---
+// --- LOAD TINKY WINKY MONSTER (the user's Tinky_Winky.obj model) ---
 const enemyRoot = new THREE.Group();
 enemyRoot.position.set(0, 0, -28);
 scene.add(enemyRoot);
 
+// Keep the existing fallback visible until the original OBJ and its materials load.
 const builtInEnemy = createLeglessTeletubbyCharacter(false);
 builtInEnemy.root.scale.set(1.25, 1.25, 1.25);
 builtInEnemy.root.position.y = 0.85;
 enemyRoot.add(builtInEnemy.root);
 
-let enemyMixer = null;
 let loadedEnemyModel = null;
-const gltfLoader = new GLTFLoader();
+const ENEMY_OBJ_URL = './model/Tinky_Winky.obj';
+const ENEMY_MTL_URL = './model/material.mtl'; // Tinky Winky materials/textures only
 
-function groundEnemyModel() {
-  if (!loadedEnemyModel) return;
-  enemyRoot.updateMatrixWorld(true);
-  const worldBox = new THREE.Box3().setFromObject(loadedEnemyModel);
-  if (isFinite(worldBox.min.y)) {
-    loadedEnemyModel.position.y -= worldBox.min.y;
+function fitEnemyModelToGround(model) {
+  model.updateMatrixWorld(true);
+  const bounds = new THREE.Box3().setFromObject(model);
+  const size = new THREE.Vector3();
+  bounds.getSize(size);
+  if (size.y > 0.0001) {
+    const scale = 1.95 / size.y;
+    model.scale.setScalar(scale);
   }
+  model.updateMatrixWorld(true);
+  const fittedBounds = new THREE.Box3().setFromObject(model);
+  const center = new THREE.Vector3();
+  fittedBounds.getCenter(center);
+  model.position.set(-center.x, -fittedBounds.min.y, -center.z);
+  model.updateMatrixWorld(true);
 }
 
-gltfLoader.load('./model/tinky_walk.glb', function(gltf) {
-  enemyRoot.remove(builtInEnemy.root);
-  const model = gltf.scene;
-  loadedEnemyModel = model;
+function finishEnemyObjLoad(model, materialsLoaded) {
   model.traverse(child => {
     if (child.isMesh) {
       child.frustumCulled = false;
-      // Delikatna korekta proporcji istniejącego modelu: smuklejszy brzuch,
-      // nieco dłuższe ręce. Nie podmieniamy siatki, tekstur ani animacji.
-      const position = child.geometry && child.geometry.attributes ? child.geometry.attributes.position : null;
-      if (position && !child.geometry.userData.tubbyProportionsAdjusted) {
-        const box = new THREE.Box3().setFromBufferAttribute(position);
-        const size = new THREE.Vector3();
-        box.getSize(size);
-        const midY = (box.min.y + box.max.y) * 0.5;
-        for (let v = 0; v < position.count; v++) {
-          let x = position.getX(v);
-          let y = position.getY(v);
-          let z = position.getZ(v);
-          const nx = (x - (box.min.x + box.max.x) * 0.5) / Math.max(size.x * 0.5, 0.0001);
-          const ny = (y - midY) / Math.max(size.y * 0.5, 0.0001);
-          if (Math.abs(nx) < 0.42 && ny > -0.55 && ny < 0.35) {
-            x *= 0.94;
-            z *= 0.94;
-          } else if (Math.abs(nx) > 0.55 && ny > -0.15 && ny < 0.55) {
-            x *= 1.055;
-          }
-          position.setXYZ(v, x, y, z);
-        }
-        position.needsUpdate = true;
-        child.geometry.computeVertexNormals();
-        child.geometry.computeBoundingBox();
-        child.geometry.computeBoundingSphere();
-        child.geometry.userData.tubbyProportionsAdjusted = true;
-      }
-      if (child.material) {
-        child.material.side = THREE.DoubleSide;
-        child.material.needsUpdate = true;
+      if (!materialsLoaded || !child.material) {
+        child.material = new THREE.MeshStandardMaterial({
+          color: 0x7132a8,
+          roughness: 0.82,
+          side: THREE.DoubleSide
+        });
+      } else {
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        mats.forEach(mat => {
+          mat.side = THREE.DoubleSide;
+          mat.needsUpdate = true;
+        });
       }
     }
   });
-  if (gltf.animations && gltf.animations.length > 0) {
-    enemyMixer = new THREE.AnimationMixer(model);
-    const action = enemyMixer.clipAction(gltf.animations[0]);
-    action.play();
-    enemyMixer.update(0.01);
-  }
-  model.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(model);
-  const size = new THREE.Vector3();
-  box.getSize(size);
-  if (size.y > 0) {
-    const scale = 1.95 / size.y;
-    model.scale.set(scale, scale, scale);
-  }
-  model.updateMatrixWorld(true);
-  const scaledBox = new THREE.Box3().setFromObject(model);
-  const center = new THREE.Vector3();
-  scaledBox.getCenter(center);
-  model.position.x = -center.x;
-  model.position.z = -center.z;
-  model.position.y = -scaledBox.min.y;
+  fitEnemyModelToGround(model);
+  enemyRoot.remove(builtInEnemy.root);
   enemyRoot.add(model);
-  groundEnemyModel();
-  finishLoading('Załadowano model potwora: ./model/tinky_walk.glb');
+  loadedEnemyModel = model;
+  finishLoading('Loaded Tinky Winky OBJ: ' + ENEMY_OBJ_URL);
+}
+
+const enemyMtlLoader = new MTLLoader();
+enemyMtlLoader.setPath('./model/');
+enemyMtlLoader.setResourcePath('./model/');
+enemyMtlLoader.load('material.mtl', function(materials) {
+  materials.preload();
+  const enemyObjLoader = new OBJLoader();
+  enemyObjLoader.setMaterials(materials);
+  enemyObjLoader.setPath('./model/');
+  enemyObjLoader.load('Tinky_Winky.obj', function(model) {
+    finishEnemyObjLoad(model, true);
+  }, undefined, function(error) {
+    console.error('Could not load ./model/Tinky_Winky.obj with materials:', error);
+    finishLoading('Could not load Tinky_Winky.obj. Check the model folder.');
+  });
 }, undefined, function(error) {
-  console.error('Błąd ładowania modelu ./model/tinky_walk.glb:', error);
-  finishLoading('Nie udało się załadować ./model/tinky_walk.glb — pozostawiono model awaryjny Tinky Winky. Sprawdź folder model.');
+  console.warn('Could not load ./model/material.mtl; loading Tinky_Winky.obj with fallback material.', error);
+  const enemyObjLoader = new OBJLoader();
+  enemyObjLoader.setPath('./model/');
+  enemyObjLoader.load('Tinky_Winky.obj', function(model) {
+    finishEnemyObjLoad(model, false);
+  }, undefined, function(objError) {
+    console.error('Could not load ./model/Tinky_Winky.obj:', objError);
+    finishLoading('Could not load Tinky_Winky.obj. Check the model folder.');
+  });
 });
 
 // --- GRACZ VR, KONTROLERY I MNIEJSZE CIAŁO ---
@@ -908,29 +899,51 @@ function applyPlayerObjBody(obj) {
   playerAvatar.root.add(playerBodyModelHolder);
 }
 
-const mtlLoader = new MTLLoader();
-mtlLoader.setPath('./');
-mtlLoader.setResourcePath('./');
-mtlLoader.load('material.mtl', function(materials) {
-  materials.preload();
+// Player model and its materials are stored together in ./model/.
+const PLAYER_MODEL_URL = './model/White_Tubby_Gorilla.obj';
+const PLAYER_MATERIAL_URL = './model/material.mtl';
+
+function loadPlayerObjWithoutMaterials() {
   const objLoader = new OBJLoader();
-  objLoader.setMaterials(materials);
-  objLoader.setPath('./');
-  objLoader.load('White_Tubby_Gorilla-1.obj', function(obj) {
-    applyPlayerObjBody(obj);
-  });
-}, undefined, function() {
-  const objLoader = new OBJLoader();
-  objLoader.setPath('./');
-  objLoader.load('White_Tubby_Gorilla-1.obj', function(obj) {
-    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xe6e8ed, roughness: 0.7, side: THREE.DoubleSide });
+  objLoader.load(PLAYER_MODEL_URL, function(obj) {
+    const whiteMat = new THREE.MeshStandardMaterial({
+      color: 0xe6e8ed,
+      roughness: 0.7,
+      side: THREE.DoubleSide
+    });
     obj.traverse(child => {
-      if (child.isMesh) {
-        child.material = whiteMat;
-      }
+      if (child.isMesh) child.material = whiteMat;
     });
     applyPlayerObjBody(obj);
+  }, undefined, function(error) {
+    console.error('Nie udało się załadować modelu gracza:', PLAYER_MODEL_URL, error);
+    const status = document.getElementById('vr-status');
+    if (status) status.textContent = 'Nie udało się załadować modelu gracza. Sprawdź plik model/White_Tubby_Gorilla.obj.';
   });
+}
+
+// The shared material.mtl belongs to Tinky Winky. Keep the player model separate
+// and render White_Tubby_Gorilla.obj with a clean white player material.
+const playerObjLoader = new OBJLoader();
+playerObjLoader.setPath('./model/');
+playerObjLoader.load('White_Tubby_Gorilla.obj', function(obj) {
+  const whitePlayerMaterial = new THREE.MeshStandardMaterial({
+    color: 0xf2f2f2,
+    roughness: 0.78,
+    metalness: 0.0,
+    side: THREE.DoubleSide
+  });
+  obj.traverse(child => {
+    if (child.isMesh) {
+      child.material = whitePlayerMaterial;
+      child.frustumCulled = false;
+    }
+  });
+  applyPlayerObjBody(obj);
+}, undefined, function(error) {
+  console.error('Nie udało się załadować modelu gracza:', PLAYER_MODEL_URL, error);
+  const status = document.getElementById('vr-status');
+  if (status) status.textContent = 'Nie udało się załadować modelu gracza. Sprawdź plik model/White_Tubby_Gorilla.obj.';
 });
 
 scene.add(playerRig);
@@ -1361,7 +1374,14 @@ function updateVRMovementAndAvatar(dt) {
 
     playerRig.position.addScaledVector(playerVelocity, dt);
 
-    const safeFloorY = Math.max(0, heightOffset);
+    // Hard safety floor: the player rig must never pass below the world floor.
+    // This guard also recovers from invalid tracking/physics values.
+    if (!Number.isFinite(playerRig.position.y) || playerRig.position.y < -0.5) {
+      playerRig.position.y = 0;
+      heightOffset = 0;
+      playerVelocity.set(0, 0, 0);
+    }
+    const safeFloorY = Math.max(0, Number.isFinite(heightOffset) ? heightOffset : 0);
     if (playerRig.position.y <= safeFloorY) {
       playerRig.position.y = safeFloorY;
       if (playerVelocity.y < 0) playerVelocity.y = 0;
