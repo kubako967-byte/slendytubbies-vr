@@ -8,14 +8,14 @@
   body {
     margin: 0;
     overflow: hidden;
-    background-color: #87ceeb;
+    background-color: #1f2836;
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
     color: #e0e0e0;
   }
   #loading-screen {
     position: fixed;
     inset: 0;
-    background: radial-gradient(circle at center, #3a6085 0%, #1c3147 100%);
+    background: radial-gradient(circle at center, #2d3c52 0%, #111824 100%);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -31,10 +31,10 @@
   #progress-container {
     width: 320px;
     height: 12px;
-    background: #1a2a3b;
+    background: #141c28;
     border-radius: 6px;
     overflow: hidden;
-    border: 1px solid #6ba4d9;
+    border: 1px solid #5c7fa3;
   }
   #progress-bar {
     width: 10%;
@@ -45,20 +45,20 @@
   #loading-text {
     margin-top: 10px;
     font-size: 13px;
-    color: #e6f2ff;
+    color: #d8e6f5;
   }
   #ui-overlay {
     position: absolute;
     top: 20px;
     left: 20px;
-    background: rgba(15, 22, 36, 0.85);
+    background: rgba(12, 16, 26, 0.88);
     padding: 18px;
     border-radius: 10px;
-    border: 1px solid #5c8ab8;
+    border: 1px solid #4d6a8a;
     max-width: 410px;
     pointer-events: none;
     z-index: 10;
-    box-shadow: 0 4px 20px rgba(0,0,0,0.45);
+    box-shadow: 0 4px 20px rgba(0,0,0,0.55);
   }
   h1 { margin: 0 0 8px 0; font-size: 21px; color: #7cc4ff; }
   p, li { font-size: 13px; line-height: 1.45; }
@@ -89,7 +89,7 @@
 
 <div id="ui-overlay">
   <h1>Bunkier Kremików VR</h1>
-  <p>Jasny, mglisty dzień w dolinie Mainland. Załóż gogle VR (kliknij <b>ENTER VR</b> na dole ekranu), zbieraj <b>kremiki</b> i wrzucaj do maszyny w bunkrze (<b>1 kremik = 1 $</b>). Za <b>10 $</b> kupisz <b>Plecak</b> na stoisku w bunkrze!</p>
+  <p>Mroczna, mglista dolina w klimacie Slendytubbies 3 / GILLA. Załóż gogle VR (kliknij <b>ENTER VR</b> na dole ekranu), zbieraj <b>kremiki</b> i wrzucaj do maszyny w bunkrze (<b>1 kremik = 1 $</b>). Za <b>10 $</b> kupisz <b>Plecak</b> na stoisku w bunkrze!</p>
   <ul>
     <li><b>Ręka vs Plecak:</b> W ręce mieścisz tylko <b>1 kremik</b>. Trzymając <b>Plecak</b> w ręce i dotykając nim kremików, zbierasz do <b>5 sztuk</b> naraz!</li>
     <li><b>Poruszanie i Skok (VR):</b> Dotknij ziemi rękami (zmienią kolor na pomarańczowy) i uderz / odepchnij się w dół lub do tyłu aby podskoczyć i biec!</li>
@@ -129,7 +129,8 @@ let chaseLoopTimer = null;
 let activeChaseOsc = null;
 let activeChaseGain = null;
 
-const chaseAudio = new Audio('./model/Slendytubbies Tinky Winky - QuickSounds.com.mp3');
+// Poprawiona ścieżka do pliku MP3 (zgodnie ze specyfikacją: (1).mp3)
+const chaseAudio = new Audio('./model/Slendytubbies Tinky Winky - QuickSounds.com (1).mp3');
 chaseAudio.loop = true;
 chaseAudio.volume = 0.85;
 chaseAudio.preload = 'auto';
@@ -137,7 +138,6 @@ chaseAudio.preload = 'auto';
 let isMp3Ready = false;
 chaseAudio.addEventListener('canplaythrough', () => {
   isMp3Ready = true;
-  // Jeśli potwór już gonił gracza podczas ładowania pliku, uruchom dźwięk od razu.
   if (isBeingChased && chaseAudio.paused) {
     chaseAudio.play().catch(() => {});
   }
@@ -154,8 +154,6 @@ chaseAudio.addEventListener('ended', () => {
 });
 
 function initAudio() {
-  // Wywołanie tej funkcji z kliknięcia/przycisku VR odblokowuje dźwięk
-  // również na telefonach i w przeglądarkach wymagających gestu użytkownika.
   if (!audioCtx) {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextClass) return;
@@ -166,7 +164,6 @@ function initAudio() {
   }
   isAudioStarted = true;
 
-  // Wznów pobieranie pliku po odblokowaniu audio.
   if (chaseAudio.paused && chaseAudio.readyState === 0) {
     chaseAudio.load();
   }
@@ -224,7 +221,6 @@ function startChaseSound() {
     chaseAudio.play().then(() => {
       isMp3Ready = true;
     }).catch(() => {
-      // Gdy przeglądarka blokuje MP3, pozostaje oryginalny dźwięk WebAudio.
       if (!chaseLoopTimer) {
         playOriginalScreamCycle();
         chaseLoopTimer = setInterval(() => {
@@ -239,7 +235,6 @@ function startChaseSound() {
   } else {
     chaseAudio.load();
     chaseAudio.addEventListener('canplay', playMp3, { once: true });
-    // Awaryjnie spróbuj odtworzyć od razu; przeglądarka rozpocznie po załadowaniu.
     playMp3();
   }
 }
@@ -301,17 +296,19 @@ function playBuySound() {
   osc.start(now);
   osc.stop(now + 0.45);
 }
+
 // --- SCENA, KAMERA I RENDERER WEBXR ---
+// Klimat Slendytubbies 3 + GILLA: mroczna, mglista dolina o zmierzchu
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xc7dcf0);
-scene.fog = new THREE.FogExp2(0xc7dcf0, 0.032);
+scene.background = new THREE.Color(0x525d6e);
+scene.fog = new THREE.FogExp2(0x525d6e, 0.036);
 
 const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 160);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.15;
+renderer.toneMappingExposure = 1.05;
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
 document.body.appendChild(renderer.domElement);
@@ -327,36 +324,36 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.target.set(0, 1.15, 0);
 
-// --- OŚWIETLENIE ---
-const ambientLight = new THREE.AmbientLight(0xffffff, 1.1);
+// --- OŚWIETLENIE (MROCZNA DOLINA) ---
+const ambientLight = new THREE.AmbientLight(0x8899bb, 0.85);
 scene.add(ambientLight);
 
-const hemiLight = new THREE.HemisphereLight(0xeef6ff, 0x5c7a52, 1.8);
+const hemiLight = new THREE.HemisphereLight(0x7d8fa8, 0x263322, 1.25);
 scene.add(hemiLight);
 
-const sunLight = new THREE.DirectionalLight(0xfffbe8, 2.2);
+const sunLight = new THREE.DirectionalLight(0xc8d8f0, 1.35);
 sunLight.position.set(35, 70, 30);
 scene.add(sunLight);
 
-const sunMesh = new THREE.Mesh(
-  new THREE.SphereGeometry(6, 16, 16),
-  new THREE.MeshBasicMaterial({ color: 0xfffce0, fog: false })
+const moonMesh = new THREE.Mesh(
+  new THREE.SphereGeometry(5, 16, 16),
+  new THREE.MeshBasicMaterial({ color: 0xd8e4f5, fog: false })
 );
-sunMesh.position.set(55, 85, -80);
-scene.add(sunMesh);
+moonMesh.position.set(55, 85, -80);
+scene.add(moonMesh);
 
-setProgress(45, 'Budowanie doliny Mainland i bunkra...');
+setProgress(45, 'Budowanie mrocznej doliny, bunkra, jaskini i stacji...');
 
-// --- TEREN I DOLINA MAINLAND ---
+// --- TEREN I DOLINA MAINLAND (SLENDYTUBBIES 3 + GILLA) ---
 const ground = new THREE.Mesh(
   new THREE.PlaneGeometry(240, 240),
-  new THREE.MeshStandardMaterial({ color: 0x4b8244, roughness: 0.85 })
+  new THREE.MeshStandardMaterial({ color: 0x313d2e, roughness: 0.92 })
 );
 ground.rotation.x = -Math.PI / 2;
 scene.add(ground);
 
-const pathMat = new THREE.MeshStandardMaterial({ color: 0x8a7560, roughness: 0.9 });
-const mainPath = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 65), pathMat);
+const pathMat = new THREE.MeshStandardMaterial({ color: 0x3f3730, roughness: 0.95 });
+const mainPath = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 65), pathMat);
 mainPath.rotation.x = -Math.PI / 2;
 mainPath.position.set(0, 0.01, 35);
 scene.add(mainPath);
@@ -366,7 +363,7 @@ crossPath.rotation.x = -Math.PI / 2;
 crossPath.position.set(0, 0.01, 22);
 scene.add(crossPath);
 
-const hillMat = new THREE.MeshStandardMaterial({ color: 0x3c6b36, roughness: 0.9 });
+const hillMat = new THREE.MeshStandardMaterial({ color: 0x263024, roughness: 0.95 });
 const hillGeo = new THREE.ConeGeometry(22, 18, 7);
 for (let i = 0; i < 20; i++) {
   const angle = (i / 20) * Math.PI * 2;
@@ -376,13 +373,22 @@ for (let i = 0; i < 20; i++) {
   scene.add(hill);
 }
 
+// Nasyp / kopiec ziemny nad bunkrem (jak na wizualizacji)
+const bunkerMound = new THREE.Mesh(
+  new THREE.SphereGeometry(9.5, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+  new THREE.MeshStandardMaterial({ color: 0x2e382a, roughness: 0.95 })
+);
+bunkerMound.scale.set(1.25, 0.62, 1.05);
+bunkerMound.position.set(0, 0, -0.5);
+scene.add(bunkerMound);
+
 // --- BUNKIER ---
 const BUNKER_BOUNDS = { minX: -4.2, maxX: 4.2, minZ: -4.2, maxZ: 4.2 };
 const obstacles = [];
 const wallColliders = [];
-const concreteMat = new THREE.MeshStandardMaterial({ color: 0x777f8c, roughness: 0.8 });
-const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x3b404a, roughness: 0.55, metalness: 0.35 });
-const floorTileMat = new THREE.MeshStandardMaterial({ color: 0x565c66, roughness: 0.7 });
+const concreteMat = new THREE.MeshStandardMaterial({ color: 0x525761, roughness: 0.85 });
+const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x2a2e36, roughness: 0.6, metalness: 0.4 });
+const floorTileMat = new THREE.MeshStandardMaterial({ color: 0x3b4047, roughness: 0.78 });
 
 const bunkerFloor = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.06, 8.6), floorTileMat);
 bunkerFloor.position.set(0, 0.02, 0);
@@ -416,33 +422,94 @@ const pillarPositions = [
 ];
 pillarPositions.forEach(p => createBunkerWall(0.55, 3.6, 0.55, p[0], 1.8, p[1], darkMetalMat, false));
 
-const interiorLight = new THREE.PointLight(0xfff0d4, 3.5, 14);
+const interiorLight = new THREE.PointLight(0xffdfb0, 3.2, 14);
 interiorLight.position.set(0, 3.1, 0);
 scene.add(interiorLight);
 
 const lampMesh = new THREE.Mesh(
   new THREE.BoxGeometry(1.2, 0.25, 0.25),
-  new THREE.MeshStandardMaterial({ color: 0xff2200, emissive: 0xff2200, emissiveIntensity: 2 })
+  new THREE.MeshStandardMaterial({ color: 0xff2200, emissive: 0xff2200, emissiveIntensity: 2.5 })
 );
 lampMesh.position.set(0, 3.2, 4.5);
 scene.add(lampMesh);
 
-const beaconLight = new THREE.PointLight(0xff3300, 2.6, 13);
+const beaconLight = new THREE.PointLight(0xff3300, 3.0, 14);
 beaconLight.position.set(0, 3.2, 5.2);
 scene.add(beaconLight);
+
+// --- NOWE STREFY MAPY: JASKINIA, OPUSZCZONA STACJA I TUNELE ---
+// 1. Jaskinia (po lewej stronie doliny)
+const caveGroup = new THREE.Group();
+caveGroup.position.set(-22, 0, 12);
+const caveRockMat = new THREE.MeshStandardMaterial({ color: 0x353942, roughness: 0.95 });
+for (let i = 0; i < 8; i++) {
+  const a = (i / 8) * Math.PI * 1.4 - 0.7;
+  const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(3.2, 0), caveRockMat);
+  rock.position.set(Math.cos(a) * 4.5, 2.2 + (i % 2) * 1.1, Math.sin(a) * 4.5);
+  rock.scale.set(1.2, 1.4, 1.1);
+  caveGroup.add(rock);
+  obstacles.push(rock);
+}
+const caveRoof = new THREE.Mesh(new THREE.DodecahedronGeometry(5.5, 0), caveRockMat);
+caveRoof.position.set(0, 5.5, -1.0);
+caveRoof.scale.set(1.3, 0.55, 1.3);
+caveGroup.add(caveRoof);
+const caveLight = new THREE.PointLight(0x4466aa, 1.8, 12);
+caveLight.position.set(0, 2.0, 0);
+caveGroup.add(caveLight);
+scene.add(caveGroup);
+
+// 2. Opuszczona stacja (po prawej stronie doliny)
+const stationGroup = new THREE.Group();
+stationGroup.position.set(22, 0, 14);
+const stFloor = new THREE.Mesh(new THREE.BoxGeometry(10, 0.2, 8), concreteMat);
+stFloor.position.y = 0.1;
+stationGroup.add(stFloor);
+const stBack = new THREE.Mesh(new THREE.BoxGeometry(10, 3.4, 0.4), concreteMat);
+stBack.position.set(0, 1.7, -3.8);
+stationGroup.add(stBack);
+const stSideL = new THREE.Mesh(new THREE.BoxGeometry(0.4, 3.4, 8), concreteMat);
+stSideL.position.set(-4.8, 1.7, 0);
+stationGroup.add(stSideL);
+const stSideR = new THREE.Mesh(new THREE.BoxGeometry(0.4, 3.4, 8), concreteMat);
+stSideR.position.set(4.8, 1.7, 0);
+stationGroup.add(stSideR);
+const stRoof = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.35, 8.6), darkMetalMat);
+stRoof.position.set(0, 3.5, 0);
+stationGroup.add(stRoof);
+const stLamp = new THREE.PointLight(0x66ff99, 2.0, 12);
+stLamp.position.set(0, 2.9, 0);
+stationGroup.add(stLamp);
+scene.add(stationGroup);
+obstacles.push(stBack, stSideL, stSideR);
+
+// 3. Tunele (korytarz w głębi lasu)
+const tunnelGroup = new THREE.Group();
+tunnelGroup.position.set(0, 0, 36);
+const tunnelWallL = new THREE.Mesh(new THREE.BoxGeometry(0.6, 3.2, 16), concreteMat);
+tunnelWallL.position.set(-3.0, 1.6, 0);
+const tunnelWallR = new THREE.Mesh(new THREE.BoxGeometry(0.6, 3.2, 16), concreteMat);
+tunnelWallR.position.set(3.0, 1.6, 0);
+const tunnelRoof = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.5, 16), darkMetalMat);
+tunnelRoof.position.set(0, 3.3, 0);
+const tunnelLight = new THREE.PointLight(0xff4422, 2.2, 14);
+tunnelLight.position.set(0, 2.8, 0);
+tunnelGroup.add(tunnelWallL, tunnelWallR, tunnelRoof, tunnelLight);
+scene.add(tunnelGroup);
+obstacles.push(tunnelWallL, tunnelWallR);
 
 // --- MASZYNA KREMIKÓW ---
 let balance = 0;
 let totalDelivered = 0;
 const machineGroup = new THREE.Group();
 machineGroup.position.set(-1.3, 0.05, -3.3);
-const mBody = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.4, 1.1), new THREE.MeshStandardMaterial({ color: 0x6a35ad, roughness: 0.5 }));
+const mBody = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.4, 1.1), new THREE.MeshStandardMaterial({ color: 0x3b4856, roughness: 0.55 }));
 mBody.position.y = 1.2;
 machineGroup.add(mBody);
 
 const slotMesh = new THREE.Mesh(
   new THREE.BoxGeometry(1.0, 0.55, 0.25),
-  new THREE.MeshStandardMaterial({ color: 0xff66cc, emissive: 0xaa1177, emissiveIntensity: 1.5 })
+  new THREE.MeshStandardMaterial({ color: 0x22ff88, emissive: 0x00aa55, emissiveIntensity: 1.5 })
 );
 slotMesh.position.set(0, 1.0, 0.5);
 machineGroup.add(slotMesh);
@@ -460,12 +527,12 @@ screenMesh.position.set(0, 1.85, 0.56);
 machineGroup.add(screenMesh);
 
 function updateMachineScreen() {
-  screenCtx.fillStyle = '#120824';
+  screenCtx.fillStyle = '#0c141c';
   screenCtx.fillRect(0, 0, 512, 256);
-  screenCtx.strokeStyle = '#ff66cc';
+  screenCtx.strokeStyle = '#4dff88';
   screenCtx.lineWidth = 8;
   screenCtx.strokeRect(8, 8, 496, 240);
-  screenCtx.fillStyle = '#ff88dd';
+  screenCtx.fillStyle = '#a8e6cf';
   screenCtx.font = 'bold 34px sans-serif';
   screenCtx.textAlign = 'center';
   screenCtx.fillText('MASZYNA KREMIKÓW', 256, 65);
@@ -491,12 +558,12 @@ const stallGroup = new THREE.Group();
 stallGroup.position.set(2.1, 0.05, -2.9);
 const counterMesh = new THREE.Mesh(
   new THREE.BoxGeometry(1.8, 0.95, 1.0),
-  new THREE.MeshStandardMaterial({ color: 0x8a5832, roughness: 0.8 })
+  new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.85 })
 );
 counterMesh.position.y = 0.475;
 stallGroup.add(counterMesh);
 
-const postMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21 });
+const postMat = new THREE.MeshStandardMaterial({ color: 0x3d2614 });
 const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 8), postMat);
 postL.position.set(-0.8, 1.1, -0.4);
 const postR = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 8), postMat);
@@ -516,7 +583,7 @@ signMesh.position.set(0, 1.85, -0.35);
 stallGroup.add(signMesh);
 
 function updateStallSign() {
-  signCtx.fillStyle = '#1f1209';
+  signCtx.fillStyle = '#140e09';
   signCtx.fillRect(0, 0, 512, 256);
   signCtx.strokeStyle = '#ffbb33';
   signCtx.lineWidth = 8;
@@ -558,10 +625,10 @@ scene.add(backpackGroup);
 setProgress(70, 'Generowanie lasu i kremików...');
 
 // --- LAS, RUINY I KREMIKI ---
-const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4230, roughness: 0.9 });
-const leavesMat = new THREE.MeshStandardMaterial({ color: 0x2f6934, roughness: 0.85 });
-const rockMat = new THREE.MeshStandardMaterial({ color: 0x7b7f8a, roughness: 0.9 });
-const ruinMat = new THREE.MeshStandardMaterial({ color: 0x8a8696, roughness: 0.9 });
+const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3b2c20, roughness: 0.92 });
+const leavesMat = new THREE.MeshStandardMaterial({ color: 0x223823, roughness: 0.9 });
+const rockMat = new THREE.MeshStandardMaterial({ color: 0x454a54, roughness: 0.92 });
+const ruinMat = new THREE.MeshStandardMaterial({ color: 0x565460, roughness: 0.9 });
 
 const ruinLocations = [
   { x: -18, z: 16, rot: 0.4 },
@@ -621,9 +688,9 @@ for (let i = 0; i < 100; i++) {
 
 const bowls = [];
 const bowlGeo = new THREE.CylinderGeometry(0.24, 0.15, 0.16, 14);
-const bowlMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
+const bowlMat = new THREE.MeshStandardMaterial({ color: 0xe6e6e6 });
 const creamGeo = new THREE.CylinderGeometry(0.21, 0.21, 0.05, 14);
-const creamMat = new THREE.MeshStandardMaterial({ color: 0xff66cc, emissive: 0xcc2288, emissiveIntensity: 0.6 });
+const creamMat = new THREE.MeshStandardMaterial({ color: 0xff66cc, emissive: 0xcc2288, emissiveIntensity: 0.75 });
 
 function spawnBowlInForest(bowlGroup) {
   const angle = Math.random() * Math.PI * 2;
@@ -716,14 +783,14 @@ function finishLoading(statusMsg) {
   }
 }
 
-// --- ŁADOWANIE MODELU POTWORA ---
+// --- ŁADOWANIE MODELU POTWORA (TINKY WINKY) ---
 const enemyRoot = new THREE.Group();
 enemyRoot.position.set(0, 0, -28);
 scene.add(enemyRoot);
 
 const builtInEnemy = createLeglessTeletubbyCharacter(false);
-builtInEnemy.root.scale.set(1.25, 1.25, 1.25);
-builtInEnemy.root.position.y = 0.85;
+builtInEnemy.root.scale.set(1.22, 1.38, 1.12);
+builtInEnemy.root.position.y = 0.92;
 enemyRoot.add(builtInEnemy.root);
 
 let enemyMixer = null;
@@ -739,7 +806,24 @@ function groundEnemyModel() {
   }
 }
 
-gltfLoader.load('./tinky_walk.glb', function(gltf) {
+// Poprawki proporcji Tinky Winky (wysokość, dłuższe ręce, mniejszy brzuch) z zachowaniem animacji i tekstur
+function tweakTinkyProportions(model) {
+  model.traverse(child => {
+    const n = (child.name || '').toLowerCase();
+    if (child.isBone || child.isObject3D) {
+      if (n.includes('arm') || n.includes('forearm') || n.includes('shoulder') || n.includes('hand')) {
+        child.scale.y *= 1.14;
+        child.scale.x *= 1.04;
+      }
+      if (n.includes('spine') || n.includes('belly') || n.includes('stomach') || n.includes('waist') || n.includes('pelvis') || n.includes('hip')) {
+        child.scale.x *= 0.88;
+        child.scale.z *= 0.82;
+      }
+    }
+  });
+}
+
+gltfLoader.load('./model/tinky_walk.glb', function(gltf) {
   enemyRoot.remove(builtInEnemy.root);
   const model = gltf.scene;
   loadedEnemyModel = model;
@@ -758,13 +842,15 @@ gltfLoader.load('./tinky_walk.glb', function(gltf) {
     action.play();
     enemyMixer.update(0.01);
   }
+  tweakTinkyProportions(model);
   model.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(model);
   const size = new THREE.Vector3();
   box.getSize(size);
   if (size.y > 0) {
-    const scale = 1.82 / size.y;
-    model.scale.set(scale, scale, scale);
+    // Wyższy Tinky Winky (2.15 m) i nieco szczuplejszy brzuch (z/x)
+    const scaleY = 2.15 / size.y;
+    model.scale.set(scaleY * 0.96, scaleY, scaleY * 0.92);
   }
   model.updateMatrixWorld(true);
   const scaledBox = new THREE.Box3().setFromObject(model);
@@ -775,13 +861,14 @@ gltfLoader.load('./tinky_walk.glb', function(gltf) {
   model.position.y = -scaledBox.min.y;
   enemyRoot.add(model);
   groundEnemyModel();
-  finishLoading('Załadowano model potwora: ./tinky_walk.glb');
+  finishLoading('Załadowano model potwora: ./model/tinky_walk.glb');
 }, undefined, function() {
-  finishLoading('Nie znaleziono pliku ./tinky_walk.glb - użyto wbudowanego modelu Tinky Winky.');
+  finishLoading('Nie znaleziono pliku ./model/tinky_walk.glb - użyto wbudowanego modelu Tinky Winky.');
 });
 
 // --- GRACZ VR, KONTROLERY I MNIEJSZE CIAŁO ---
 let heightOffset = 0;
+let autoHeightInitialized = false;
 const HAND_RADIUS = 0.18;
 const PLAYER_RADIUS = 0.22;
 const playerRig = new THREE.Group();
@@ -854,19 +941,19 @@ function applyPlayerObjBody(obj) {
 }
 
 const mtlLoader = new MTLLoader();
-mtlLoader.setPath('./');
-mtlLoader.setResourcePath('./');
+mtlLoader.setPath('./model/');
+mtlLoader.setResourcePath('./model/');
 mtlLoader.load('material.mtl', function(materials) {
   materials.preload();
   const objLoader = new OBJLoader();
   objLoader.setMaterials(materials);
-  objLoader.setPath('./');
+  objLoader.setPath('./model/');
   objLoader.load('White_Tubby_Gorilla-1.obj', function(obj) {
     applyPlayerObjBody(obj);
   });
 }, undefined, function() {
   const objLoader = new OBJLoader();
-  objLoader.setPath('./');
+  objLoader.setPath('./model/');
   objLoader.load('White_Tubby_Gorilla-1.obj', function(obj) {
     const whiteMat = new THREE.MeshStandardMaterial({ color: 0xe6e8ed, roughness: 0.7, side: THREE.DoubleSide });
     obj.traverse(child => {
@@ -879,6 +966,7 @@ mtlLoader.load('material.mtl', function(materials) {
 });
 
 scene.add(playerRig);
+
 // --- AI TINKY WINKY ---
 let enemyTarget = new THREE.Vector3(15, 0, -20);
 let chaseMemoryTimer = 0;
@@ -892,7 +980,7 @@ function isInsideBunker(pos) {
 function canEnemySeePlayer() {
   const playerPos = playerRig.position;
   if (isInsideBunker(playerPos)) return false;
-  const enemyEyePos = enemyRoot.position.clone().add(new THREE.Vector3(0, 1.45, 0));
+  const enemyEyePos = enemyRoot.position.clone().add(new THREE.Vector3(0, 1.65, 0));
   const playerCenter = playerPos.clone().add(new THREE.Vector3(0, 0.85, 0));
   const toPlayer = new THREE.Vector3().subVectors(playerCenter, enemyEyePos);
   const distance = toPlayer.length();
@@ -991,7 +1079,6 @@ for (let i = 0; i < 2; i++) {
   const grip = renderer.xr.getControllerGrip(i);
   const handMesh = createBigGloveHand(isLeft);
 
-  // Wydłużenie rąk poprzez wysunięcie dłoni do przodu kontrolera
   handMesh.position.set(0, -0.02, -0.14);
   handMesh.scale.set(1.15, 1.15, 1.25);
 
@@ -1145,7 +1232,8 @@ function updateItemsAndBackpack() {
     }
   }
 }
-// --- FIZYKA GORILLA TAG (NAPRAWIONE ODBIJANIE), REGULATOR WYSOKOŚCI I WYDŁUŻONE RĘCE ---
+
+// --- FIZYKA GORILLA TAG (NAPRAWIONE ODBIJANIE, GRAWITACJA I AUTO-OPADANIE) ---
 const tmpVecA = new THREE.Vector3();
 const tmpVecB = new THREE.Vector3();
 const tmpQuat = new THREE.Quaternion();
@@ -1203,6 +1291,14 @@ function updateVRMovementAndAvatar(dt) {
   const isPresenting = renderer.xr.isPresenting;
 
   if (isPresenting) {
+    // Automatyczne osadzenie na ziemi przy uruchomieniu VR (bez konieczności naciskania A/X)
+    if (!autoHeightInitialized) {
+      autoHeightInitialized = true;
+      heightOffset = 0;
+      playerRig.position.y = 0;
+      playerVelocity.set(0, 0, 0);
+    }
+
     const headWorldPos = new THREE.Vector3();
     camera.getWorldPosition(headWorldPos);
 
@@ -1231,7 +1327,7 @@ function updateVRMovementAndAvatar(dt) {
           }
         }
 
-        // Regulator wysokości pod przyciskiem A / X
+        // Zachowany regulator wysokości pod przyciskiem A / X
         const btnA = hand.gamepad.buttons[4]?.pressed || hand.gamepad.buttons[5]?.pressed;
         if (btnA && !hand.wasCalibratePressed) {
           calibrateHeightToHands();
@@ -1241,8 +1337,9 @@ function updateVRMovementAndAvatar(dt) {
         }
       }
 
-      // Naprawione odbijanie się od ziemi (Gorilla Tag)
-      const isTouchingGround = handWorldPos.y <= HAND_RADIUS + 0.04;
+      // Naprawiona kolizja dłoni z podłożem (uwzględnia heightOffset)
+      const groundY = heightOffset;
+      const isTouchingGround = handWorldPos.y <= groundY + HAND_RADIUS + 0.05;
       if (isTouchingGround) {
         anyHandTouching = true;
         hand.handMesh.userData.mat.color.setHex(0xff8833);
@@ -1253,7 +1350,7 @@ function updateVRMovementAndAvatar(dt) {
           const pushVel = localDelta.divideScalar(Math.max(dt, 0.008));
 
           const speed = pushVel.length();
-          if (speed > 0.25 && speed > maxPushSpeed) {
+          if (speed > 0.22 && speed > maxPushSpeed) {
             maxPushSpeed = speed;
             strongestPushVel.copy(pushVel);
           }
@@ -1284,18 +1381,16 @@ function updateVRMovementAndAvatar(dt) {
       updateLimbSegment(hand.arm.foreArm, elbowWorld, handWorldPos);
     }
 
-    if (anyHandTouching && maxPushSpeed > 0.25) {
-      playerVelocity.x = THREE.MathUtils.clamp(strongestPushVel.x * 1.35, -10, 10);
-      playerVelocity.z = THREE.MathUtils.clamp(strongestPushVel.z * 1.35, -10, 10);
-      if (strongestPushVel.y > 0.35) {
-        playerVelocity.y = THREE.MathUtils.clamp(strongestPushVel.y * 1.25, 1.8, 8.5);
+    if (anyHandTouching && maxPushSpeed > 0.22) {
+      playerVelocity.x = THREE.MathUtils.clamp(strongestPushVel.x * 1.45, -10.5, 10.5);
+      playerVelocity.z = THREE.MathUtils.clamp(strongestPushVel.z * 1.45, -10.5, 10.5);
+      if (strongestPushVel.y > 0.30) {
+        playerVelocity.y = THREE.MathUtils.clamp(strongestPushVel.y * 1.30, 1.9, 8.8);
       }
     }
 
-    if (playerRig.position.y > heightOffset + 0.01 || playerVelocity.y > 0) {
-      playerVelocity.y -= 13.5 * dt;
-    }
-
+    // Zawsze aktywna grawitacja i opadanie postaci
+    playerVelocity.y -= 13.5 * dt;
     playerRig.position.addScaledVector(playerVelocity, dt);
 
     if (playerRig.position.y <= heightOffset) {
@@ -1312,6 +1407,7 @@ function updateVRMovementAndAvatar(dt) {
 
     resolveWallCollisions();
   } else {
+    autoHeightInitialized = false;
     controls.update();
     for (const arm of playerArms) {
       arm.group.visible = false;
