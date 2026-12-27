@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Slendytubbies VR</title>
+<title>Bunkier Kremików VR - Slendytubbies 3 Edition</title>
 <style>
   body {
     margin: 0;
@@ -133,7 +133,6 @@ const chaseAudio = new Audio('./model/Slendytubbies Tinky Winky - QuickSounds.co
 chaseAudio.loop = true;
 chaseAudio.volume = 0.85;
 chaseAudio.preload = 'auto';
-chaseAudio.load();
 
 let isMp3Ready = false;
 chaseAudio.addEventListener('canplaythrough', () => {
@@ -155,14 +154,13 @@ chaseAudio.addEventListener('ended', () => {
 });
 
 function initAudio() {
-  // Odblokuj audio tylko raz. Wcześniejsza wersja tworzyła nowe,
-  // nigdy niekończące się oscylatory przy każdym zdarzeniu wejściowym.
+  // Wywołanie tej funkcji z kliknięcia/przycisku VR odblokowuje dźwięk
+  // również na telefonach i w przeglądarkach wymagających gestu użytkownika.
   if (!audioCtx) {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextClass) return;
     audioCtx = new AudioContextClass();
   }
-
   if (audioCtx.state === 'suspended') {
     audioCtx.resume().catch(() => {});
   }
@@ -172,6 +170,26 @@ function initAudio() {
   if (chaseAudio.paused && chaseAudio.readyState === 0) {
     chaseAudio.load();
   }
+
+  const osc1 = audioCtx.createOscillator();
+  const osc2 = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc1.type = 'sawtooth';
+  osc2.type = 'triangle';
+  osc1.frequency.value = 38;
+  osc2.frequency.value = 40.5;
+
+  const filter = audioCtx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = 130;
+  gain.gain.value = 0.15;
+
+  osc1.connect(filter);
+  osc2.connect(filter);
+  filter.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc1.start();
+  osc2.start();
 }
 
 function playOriginalScreamCycle() {
@@ -356,30 +374,6 @@ for (let i = 0; i < 20; i++) {
   const hill = new THREE.Mesh(hillGeo, hillMat);
   hill.position.set(Math.cos(angle) * dist, 7, Math.sin(angle) * dist);
   scene.add(hill);
-}
-
-// Dodatkowe warstwy terenu i skał – zachowują istniejącą mapę, ale nadają jej
-// bardziej naturalny, mroczny wygląd bez tworzenia nowych plików ani folderów.
-const ridgeMat = new THREE.MeshStandardMaterial({ color: 0x344b3a, roughness: 1.0 });
-const ridgeGeo = new THREE.DodecahedronGeometry(1, 1);
-for (let i = 0; i < 34; i++) {
-  const a = (i / 34) * Math.PI * 2;
-  const d = 48 + Math.random() * 18;
-  const ridge = new THREE.Mesh(ridgeGeo, ridgeMat);
-  const sx = 3 + Math.random() * 5;
-  const sy = 4 + Math.random() * 7;
-  const sz = 3 + Math.random() * 5;
-  ridge.scale.set(sx, sy, sz);
-  ridge.position.set(Math.cos(a) * d, sy * 0.55 - 0.4, Math.sin(a) * d);
-  ridge.rotation.set(Math.random() * 0.2, Math.random() * Math.PI, Math.random() * 0.2);
-  scene.add(ridge);
-}
-const mistMat = new THREE.MeshBasicMaterial({ color: 0x9aafbd, transparent: true, opacity: 0.10, depthWrite: false });
-for (let i = 0; i < 7; i++) {
-  const mist = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), mistMat);
-  mist.scale.set(18 + Math.random() * 15, 2.5 + Math.random() * 2, 8 + Math.random() * 8);
-  mist.position.set((Math.random() - 0.5) * 90, 2.2 + Math.random() * 2, (Math.random() - 0.5) * 90);
-  scene.add(mist);
 }
 
 // --- BUNKIER ---
@@ -722,97 +716,72 @@ function finishLoading(statusMsg) {
   }
 }
 
-// OBJ Tinky Winky is not driven by a GLTF mixer; keep this null so the
-// render loop can safely skip optional GLTF animation updates.
-let enemyMixer = null;
-
-// --- LOAD TINKY WINKY MONSTER (the user's Tinky_Winky.obj model) ---
+// --- ŁADOWANIE MODELU POTWORA ---
 const enemyRoot = new THREE.Group();
 enemyRoot.position.set(0, 0, -28);
 scene.add(enemyRoot);
 
-// Keep the existing fallback visible until the original OBJ and its materials load.
 const builtInEnemy = createLeglessTeletubbyCharacter(false);
 builtInEnemy.root.scale.set(1.25, 1.25, 1.25);
 builtInEnemy.root.position.y = 0.85;
 enemyRoot.add(builtInEnemy.root);
 
+let enemyMixer = null;
 let loadedEnemyModel = null;
-const ENEMY_OBJ_URL = './model/Tinky_Winky.obj';
-const ENEMY_MTL_URL = './model/material.mtl'; // Tinky Winky materials/textures only
+const gltfLoader = new GLTFLoader();
 
-function fitEnemyModelToGround(model) {
-  model.updateMatrixWorld(true);
-  const bounds = new THREE.Box3().setFromObject(model);
-  const size = new THREE.Vector3();
-  bounds.getSize(size);
-  if (size.y > 0.0001) {
-    const scale = 1.95 / size.y;
-    model.scale.setScalar(scale);
+function groundEnemyModel() {
+  if (!loadedEnemyModel) return;
+  enemyRoot.updateMatrixWorld(true);
+  const worldBox = new THREE.Box3().setFromObject(loadedEnemyModel);
+  if (isFinite(worldBox.min.y)) {
+    loadedEnemyModel.position.y -= worldBox.min.y;
   }
-  model.updateMatrixWorld(true);
-  const fittedBounds = new THREE.Box3().setFromObject(model);
-  const center = new THREE.Vector3();
-  fittedBounds.getCenter(center);
-  model.position.set(-center.x, -fittedBounds.min.y, -center.z);
-  model.updateMatrixWorld(true);
 }
 
-function finishEnemyObjLoad(model, materialsLoaded) {
+gltfLoader.load('./model/tinky_walk.glb', function(gltf) {
+  enemyRoot.remove(builtInEnemy.root);
+  const model = gltf.scene;
+  loadedEnemyModel = model;
   model.traverse(child => {
     if (child.isMesh) {
       child.frustumCulled = false;
-      if (!materialsLoaded || !child.material) {
-        child.material = new THREE.MeshStandardMaterial({
-          color: 0x7132a8,
-          roughness: 0.82,
-          side: THREE.DoubleSide
-        });
-      } else {
-        const mats = Array.isArray(child.material) ? child.material : [child.material];
-        mats.forEach(mat => {
-          mat.side = THREE.DoubleSide;
-          mat.needsUpdate = true;
-        });
+      if (child.material) {
+        child.material.side = THREE.DoubleSide;
+        child.material.needsUpdate = true;
       }
     }
   });
-  fitEnemyModelToGround(model);
-  enemyRoot.remove(builtInEnemy.root);
+  if (gltf.animations && gltf.animations.length > 0) {
+    enemyMixer = new THREE.AnimationMixer(model);
+    const action = enemyMixer.clipAction(gltf.animations[0]);
+    action.play();
+    enemyMixer.update(0.01);
+  }
+  model.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(model);
+  const size = new THREE.Vector3();
+  box.getSize(size);
+  if (size.y > 0) {
+    const scale = 1.82 / size.y;
+    model.scale.set(scale, scale, scale);
+  }
+  model.updateMatrixWorld(true);
+  const scaledBox = new THREE.Box3().setFromObject(model);
+  const center = new THREE.Vector3();
+  scaledBox.getCenter(center);
+  model.position.x = -center.x;
+  model.position.z = -center.z;
+  model.position.y = -scaledBox.min.y;
   enemyRoot.add(model);
-  loadedEnemyModel = model;
-  finishLoading('Loaded Tinky Winky OBJ: ' + ENEMY_OBJ_URL);
-}
-
-const enemyMtlLoader = new MTLLoader();
-enemyMtlLoader.setPath('./model/');
-enemyMtlLoader.setResourcePath('./model/');
-enemyMtlLoader.load('material.mtl', function(materials) {
-  materials.preload();
-  const enemyObjLoader = new OBJLoader();
-  enemyObjLoader.setMaterials(materials);
-  enemyObjLoader.setPath('./model/');
-  enemyObjLoader.load('Tinky_Winky.obj', function(model) {
-    finishEnemyObjLoad(model, true);
-  }, undefined, function(error) {
-    console.error('Could not load ./model/Tinky_Winky.obj with materials:', error);
-    finishLoading('Could not load Tinky_Winky.obj. Check the model folder.');
-  });
-}, undefined, function(error) {
-  console.warn('Could not load ./model/material.mtl; loading Tinky_Winky.obj with fallback material.', error);
-  const enemyObjLoader = new OBJLoader();
-  enemyObjLoader.setPath('./model/');
-  enemyObjLoader.load('Tinky_Winky.obj', function(model) {
-    finishEnemyObjLoad(model, false);
-  }, undefined, function(objError) {
-    console.error('Could not load ./model/Tinky_Winky.obj:', objError);
-    finishLoading('Could not load Tinky_Winky.obj. Check the model folder.');
-  });
+  groundEnemyModel();
+  finishLoading('Załadowano model potwora: ./model/tinky_walk.glb');
+}, undefined, function() {
+  finishLoading('Nie znaleziono pliku ./model/tinky_walk.glb - użyto wbudowanego modelu Tinky Winky.');
 });
 
 // --- GRACZ VR, KONTROLERY I MNIEJSZE CIAŁO ---
 let heightOffset = 0;
-let vrSpawnCalibrated = false;
 const HAND_RADIUS = 0.18;
 const PLAYER_RADIUS = 0.22;
 const playerRig = new THREE.Group();
@@ -884,51 +853,29 @@ function applyPlayerObjBody(obj) {
   playerAvatar.root.add(playerBodyModelHolder);
 }
 
-// Player model and its materials are stored together in ./model/.
-const PLAYER_MODEL_URL = './model/White_Tubby_Gorilla.obj';
-const PLAYER_MATERIAL_URL = './model/material.mtl';
-
-function loadPlayerObjWithoutMaterials() {
+const mtlLoader = new MTLLoader();
+mtlLoader.setPath('./model/');
+mtlLoader.setResourcePath('./model/');
+mtlLoader.load('material.mtl', function(materials) {
+  materials.preload();
   const objLoader = new OBJLoader();
-  objLoader.load(PLAYER_MODEL_URL, function(obj) {
-    const whiteMat = new THREE.MeshStandardMaterial({
-      color: 0xe6e8ed,
-      roughness: 0.7,
-      side: THREE.DoubleSide
-    });
+  objLoader.setMaterials(materials);
+  objLoader.setPath('./model/');
+  objLoader.load('White_Tubby_Gorilla.obj', function(obj) {
+    applyPlayerObjBody(obj);
+  });
+}, undefined, function() {
+  const objLoader = new OBJLoader();
+  objLoader.setPath('./model/');
+  objLoader.load('White_Tubby_Gorilla.obj', function(obj) {
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xe6e8ed, roughness: 0.7, side: THREE.DoubleSide });
     obj.traverse(child => {
-      if (child.isMesh) child.material = whiteMat;
+      if (child.isMesh) {
+        child.material = whiteMat;
+      }
     });
     applyPlayerObjBody(obj);
-  }, undefined, function(error) {
-    console.error('Nie udało się załadować modelu gracza:', PLAYER_MODEL_URL, error);
-    const status = document.getElementById('vr-status');
-    if (status) status.textContent = 'Nie udało się załadować modelu gracza. Sprawdź plik model/White_Tubby_Gorilla.obj.';
   });
-}
-
-// The shared material.mtl belongs to Tinky Winky. Keep the player model separate
-// and render White_Tubby_Gorilla.obj with a clean white player material.
-const playerObjLoader = new OBJLoader();
-playerObjLoader.setPath('./model/');
-playerObjLoader.load('White_Tubby_Gorilla.obj', function(obj) {
-  const whitePlayerMaterial = new THREE.MeshStandardMaterial({
-    color: 0xf2f2f2,
-    roughness: 0.78,
-    metalness: 0.0,
-    side: THREE.DoubleSide
-  });
-  obj.traverse(child => {
-    if (child.isMesh) {
-      child.material = whitePlayerMaterial;
-      child.frustumCulled = false;
-    }
-  });
-  applyPlayerObjBody(obj);
-}, undefined, function(error) {
-  console.error('Nie udało się załadować modelu gracza:', PLAYER_MODEL_URL, error);
-  const status = document.getElementById('vr-status');
-  if (status) status.textContent = 'Nie udało się załadować modelu gracza. Sprawdź plik model/White_Tubby_Gorilla.obj.';
 });
 
 scene.add(playerRig);
@@ -996,7 +943,7 @@ function updateEnemyAI(dt) {
   if (!isInsideBunker(playerRig.position) && enemyRoot.position.distanceTo(playerRig.position) < 0.90) {
     chaseMemoryTimer = 0;
     stopChaseSound();
-    playerRig.position.set(0, Math.max(0, heightOffset), 1.5);
+    playerRig.position.set(0, heightOffset, 1.5);
     playerVelocity.set(0, 0, 0);
     bowls.forEach(b => {
       if (b.userData.heldBy) {
@@ -1245,7 +1192,7 @@ function calibrateHeightToHands() {
 
   if (count > 0) {
     const avgHandLocalY = sumLocalY / count;
-    heightOffset = Math.max(0, HAND_RADIUS - avgHandLocalY + 0.04);
+    heightOffset = HAND_RADIUS - avgHandLocalY + 0.04;
     playerRig.position.y = heightOffset;
     playerVelocity.set(0, 0, 0);
     playBuySound();
@@ -1258,85 +1205,72 @@ function updateVRMovementAndAvatar(dt) {
   if (isPresenting) {
     const headWorldPos = new THREE.Vector3();
     camera.getWorldPosition(headWorldPos);
-    // Automatyczne ustawienie pozycji początkowej na podłodze po wejściu do VR.
-    // Przycisk A/X nadal pozostaje dostępny do ponownej kalibracji.
-    if (!vrSpawnCalibrated) {
-      playerRig.position.y = 0;
-      heightOffset = 0;
-      playerVelocity.set(0, 0, 0);
-      vrSpawnCalibrated = true;
-    }
 
     const camEuler = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
     playerAvatar.root.position.set(camera.position.x, camera.position.y - 0.16, camera.position.z);
     playerAvatar.root.rotation.y = camEuler.y;
 
-    let anyHandTouching = false;
-    let strongestPushVel = new THREE.Vector3();
-    let maxPushSpeed = 0;
+    let leftTouching = false;
+    let rightTouching = false;
+    const handPushes = [];
+    const worldUp = new THREE.Vector3(0, 1, 0);
 
     for (const hand of controllerData) {
       const handWorldPos = new THREE.Vector3();
       getHandCenterWorld(hand, handWorldPos);
 
-      const handLocalPos = playerRig.worldToLocal(handWorldPos.clone());
-
       if (hand.gamepad) {
         if (!hand.isLeft && hand.gamepad.axes.length >= 4) {
           const stickX = hand.gamepad.axes[2];
           if (Math.abs(stickX) > 0.65 && !hand.wasTurnPressed) {
+            // Obrót wokół głowy, tak jak w Gorilla Locomotion.
+            const headBefore = camera.getWorldPosition(new THREE.Vector3());
             playerRig.rotation.y -= Math.sign(stickX) * (Math.PI / 4);
+            const headAfter = camera.getWorldPosition(new THREE.Vector3());
+            playerRig.position.add(headBefore.sub(headAfter));
             hand.wasTurnPressed = true;
           } else if (Math.abs(stickX) < 0.3) {
             hand.wasTurnPressed = false;
           }
-        }
 
-        // Regulator wysokości pod przyciskiem A / X
-        const btnA = hand.gamepad.buttons[4]?.pressed || hand.gamepad.buttons[5]?.pressed;
-        if (btnA && !hand.wasCalibratePressed) {
-          calibrateHeightToHands();
-          hand.wasCalibratePressed = true;
-        } else if (!btnA) {
-          hand.wasCalibratePressed = false;
-        }
-      }
-
-      // Naprawione odbijanie się od ziemi (Gorilla Tag)
-      const isTouchingGround = handWorldPos.y <= HAND_RADIUS + 0.04;
-      if (isTouchingGround) {
-        anyHandTouching = true;
-        hand.handMesh.userData.mat.color.setHex(0xff8833);
-
-        if (hand.hasPrevPos) {
-          const localDelta = tmpVecB.subVectors(hand.prevLocalPos, handLocalPos);
-          localDelta.applyAxisAngle(new THREE.Vector3(0, 1, 0), playerRig.rotation.y);
-          const pushVel = localDelta.divideScalar(Math.max(dt, 0.008));
-
-          const speed = pushVel.length();
-          if (speed > 0.25 && speed > maxPushSpeed) {
-            maxPushSpeed = speed;
-            strongestPushVel.copy(pushVel);
+          const btnA = hand.gamepad.buttons[4]?.pressed || hand.gamepad.buttons[5]?.pressed;
+          if (btnA && !hand.wasCalibratePressed) {
+            calibrateHeightToHands();
+            hand.wasCalibratePressed = true;
+          } else if (!btnA) {
+            hand.wasCalibratePressed = false;
           }
         }
-      } else {
-        hand.handMesh.userData.mat.color.setHex(0xd8dadf);
+
+        // Oparcie dłoni o podłoże. Po dotknięciu dłoń zostaje
+        // chwilowo "przyklejona" do miejsca kontaktu, a ciało przesuwa
+        // się przeciwnie do ruchu dłoni — podstawowa zasada Gorilla Locomotion.
+        const touching = handWorldPos.y <= HAND_RADIUS + 0.055;
+        if (touching) {
+          if (hand.isLeft) leftTouching = true;
+          else rightTouching = true;
+          hand.handMesh.userData.mat.color.setHex(0xff8833);
+
+          if (hand.hasPrevPos) {
+            const push = hand.prevLocalPos.clone().sub(playerRig.worldToLocal(handWorldPos.clone()));
+            // Ruch poziomy dłoni przesuwa ciało w przeciwnym kierunku.
+            push.y = 0;
+            const speed = push.length() / Math.max(dt, 0.008);
+            if (speed > 0.08) handPushes.push({ hand, push, speed });
+          }
+        } else {
+          hand.handMesh.userData.mat.color.setHex(0xd8dadf);
+        }
       }
 
-      hand.prevLocalPos.copy(handLocalPos);
-      hand.hasPrevPos = true;
-
-      // Rysowanie wydłużonych rąk (bark -> niski łokieć -> dłoń)
+      // Rysowanie ramion — pozostaje niezależne od fizyki ruchu.
       const shoulderOffset = new THREE.Vector3(hand.isLeft ? -0.18 : 0.18, -0.20, 0);
-      shoulderOffset.applyAxisAngle(new THREE.Vector3(0, 1, 0), camEuler.y + playerRig.rotation.y);
+      shoulderOffset.applyAxisAngle(worldUp, camEuler.y + playerRig.rotation.y);
       const shoulderWorld = headWorldPos.clone().add(shoulderOffset);
-
       const midPoint = shoulderWorld.clone().lerp(handWorldPos, 0.52);
       midPoint.y -= 0.15;
-      const sidePush = new THREE.Vector3(hand.isLeft ? -0.10 : 0.10, 0, -0.08).applyAxisAngle(
-        new THREE.Vector3(0, 1, 0),
-        camEuler.y + playerRig.rotation.y
-      );
+      const sidePush = new THREE.Vector3(hand.isLeft ? -0.10 : 0.10, 0, -0.08)
+        .applyAxisAngle(worldUp, camEuler.y + playerRig.rotation.y);
       const elbowWorld = midPoint.add(sidePush);
 
       hand.arm.group.visible = true;
@@ -1345,47 +1279,65 @@ function updateVRMovementAndAvatar(dt) {
       updateLimbSegment(hand.arm.foreArm, elbowWorld, handWorldPos);
     }
 
-    if (anyHandTouching && maxPushSpeed > 0.25) {
-      playerVelocity.x = THREE.MathUtils.clamp(strongestPushVel.x * 1.35, -10, 10);
-      playerVelocity.z = THREE.MathUtils.clamp(strongestPushVel.z * 1.35, -10, 10);
-      if (strongestPushVel.y > 0.35) {
-        playerVelocity.y = THREE.MathUtils.clamp(strongestPushVel.y * 1.25, 1.8, 8.5);
+    // Jeśli obie dłonie podpierają się jednocześnie, uśredniamy ich
+    // przesunięcie, aby uniknąć podwójnej siły i gwałtownych skoków.
+    if (handPushes.length) {
+      const totalPush = new THREE.Vector3();
+      let strongestSpeed = 0;
+      for (const item of handPushes) {
+        totalPush.add(item.push);
+        strongestSpeed = Math.max(strongestSpeed, item.speed);
+      }
+      totalPush.divideScalar(handPushes.length);
+
+      const maxStep = Math.min(0.22, Math.max(0.035, strongestSpeed * dt * 1.15));
+      if (totalPush.length() > maxStep) totalPush.setLength(maxStep);
+      playerRig.position.add(totalPush);
+
+      // Zachowujemy pęd po oderwaniu dłoni od podłoża.
+      const pushVelocity = totalPush.clone().divideScalar(Math.max(dt, 0.008));
+      const horizontalSpeed = Math.hypot(pushVelocity.x, pushVelocity.z);
+      if (horizontalSpeed > 0.18) {
+        const scale = Math.min(1, 9.5 / horizontalSpeed);
+        playerVelocity.x = pushVelocity.x * scale;
+        playerVelocity.z = pushVelocity.z * scale;
       }
     }
 
-    if (playerRig.position.y > heightOffset + 0.01 || playerVelocity.y > 0) {
+    const touchingGround = leftTouching || rightTouching;
+    if (!touchingGround) {
       playerVelocity.y -= 13.5 * dt;
-    }
-
-    playerRig.position.addScaledVector(playerVelocity, dt);
-
-    // Hard safety floor: the player rig must never pass below the world floor.
-    // This guard also recovers from invalid tracking/physics values.
-    if (!Number.isFinite(playerRig.position.y) || playerRig.position.y < -0.5) {
-      playerRig.position.y = 0;
-      heightOffset = 0;
-      playerVelocity.set(0, 0, 0);
-    }
-    const safeFloorY = Math.max(0, Number.isFinite(heightOffset) ? heightOffset : 0);
-    if (playerRig.position.y <= safeFloorY) {
-      playerRig.position.y = safeFloorY;
+      playerRig.position.y += playerVelocity.y * dt;
+    } else if (playerRig.position.y <= heightOffset + 0.03) {
+      playerRig.position.y = heightOffset;
       if (playerVelocity.y < 0) playerVelocity.y = 0;
-
-      const groundFriction = anyHandTouching ? 0.15 : 0.03;
-      playerVelocity.x *= Math.pow(groundFriction, dt);
-      playerVelocity.z *= Math.pow(groundFriction, dt);
-    } else {
-      playerVelocity.x *= Math.pow(0.75, dt);
-      playerVelocity.z *= Math.pow(0.75, dt);
     }
+
+    if (playerRig.position.y <= heightOffset) {
+      playerRig.position.y = heightOffset;
+      if (playerVelocity.y < 0) playerVelocity.y = 0;
+    }
+
+    const horizontalDamping = touchingGround ? 0.10 : 0.985;
+    playerVelocity.x *= Math.pow(horizontalDamping, dt);
+    playerVelocity.z *= Math.pow(horizontalDamping, dt);
+    playerRig.position.x += playerVelocity.x * dt;
+    playerRig.position.z += playerVelocity.z * dt;
 
     resolveWallCollisions();
-  } else {
-    vrSpawnCalibrated = false;
-    controls.update();
-    for (const arm of playerArms) {
-      arm.group.visible = false;
+
+    // Zapis pozycji dłoni po przesunięciu ciała — zapobiega kumulowaniu
+    // ruchu ciała jako fałszywego ruchu ręki w następnej klatce.
+    for (const hand of controllerData) {
+      const worldPos = new THREE.Vector3();
+      getHandCenterWorld(hand, worldPos);
+      hand.prevLocalPos.copy(playerRig.worldToLocal(worldPos));
+      hand.hasPrevPos = true;
     }
+  } else {
+    controls.update();
+    for (const arm of playerArms) arm.group.visible = false;
+    for (const hand of controllerData) hand.hasPrevPos = false;
   }
 }
 
@@ -1397,57 +1349,20 @@ window.addEventListener('resize', () => {
 });
 
 const clock = new THREE.Clock();
-let lastFrameError = '';
-
-function runFrameTask(taskName, task) {
-  try {
-    task();
-  } catch (error) {
-    // A błąd fizyki/AI nie może zatrzymać renderowania obrazu w goglach.
-    if (lastFrameError !== taskName) {
-      console.error('Frame update error (' + taskName + '):', error);
-      lastFrameError = taskName;
-    }
-    const status = document.getElementById('vr-status');
-    if (status && renderer.xr.isPresenting) {
-      status.textContent = 'VR działa; błąd aktualizacji: ' + taskName;
-    }
-  }
-}
-
-renderer.xr.addEventListener('sessionstart', () => {
-  vrSpawnCalibrated = false;
-  playerVelocity.set(0, 0, 0);
-  controllerData.forEach(hand => {
-    hand.hasPrevPos = false;
-    hand.wasCalibratePressed = false;
-    hand.wasTurnPressed = false;
-  });
-  const status = document.getElementById('vr-status');
-  if (status) status.textContent = 'Sesja VR uruchomiona.';
-});
-
-renderer.xr.addEventListener('sessionend', () => {
-  vrSpawnCalibrated = false;
-  playerVelocity.set(0, 0, 0);
-  controllerData.forEach(hand => { hand.hasPrevPos = false; });
-});
 
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
 
-  runFrameTask('VR movement', () => updateVRMovementAndAvatar(dt));
-  runFrameTask('items/backpack', updateItemsAndBackpack);
-  runFrameTask('enemy AI', () => {
-    if (enemyMixer) {
-      enemyMixer.update(dt);
-      if (typeof groundEnemyModel === 'function') groundEnemyModel();
-    }
-    updateEnemyAI(dt);
-  });
+  if (enemyMixer) {
+    enemyMixer.update(dt);
+    groundEnemyModel();
+  }
 
-  // Renderowanie jest wykonywane nawet wtedy, gdy zawiedzie jedna z aktualizacji gry.
-  runFrameTask('render', () => renderer.render(scene, camera));
+  updateVRMovementAndAvatar(dt);
+  updateItemsAndBackpack();
+  updateEnemyAI(dt);
+
+  renderer.render(scene, camera);
 });
 </script>
 </body>
