@@ -1010,6 +1010,7 @@ for (let i = 0; i < 2; i++) {
     isLeft,
     prevLocalPos: new THREE.Vector3(),
     hasPrevPos: false,
+    wasGroundTouching: false,
     heldBowl: null,
     isGrabbing: false,
     gamepad: null,
@@ -1242,24 +1243,30 @@ function updateVRMovementAndAvatar(dt) {
           }
         }
 
-        // Oparcie dłoni o podłoże. Po dotknięciu dłoń zostaje
-        // chwilowo "przyklejona" do miejsca kontaktu, a ciało przesuwa
-        // się przeciwnie do ruchu dłoni — podstawowa zasada Gorilla Locomotion.
-        const touching = handWorldPos.y <= HAND_RADIUS + 0.055;
+        // Kontakt jest tylko stanem chwilowym: kontroler nigdy nie jest
+        // blokowany ani przyciągany do podłogi. Gdy dłoń uniesie się,
+        // kontakt natychmiast się kończy i ręka może swobodnie wrócić w górę.
+        const handLocalNow = playerRig.worldToLocal(handWorldPos.clone());
+        const touching = handWorldPos.y <= HAND_RADIUS + 0.025;
+
         if (touching) {
           if (hand.isLeft) leftTouching = true;
           else rightTouching = true;
           hand.handMesh.userData.mat.color.setHex(0xff8833);
 
-          if (hand.hasPrevPos) {
-            const push = hand.prevLocalPos.clone().sub(playerRig.worldToLocal(handWorldPos.clone()));
-            // Ruch poziomy dłoni przesuwa ciało w przeciwnym kierunku.
+          // Pierwsza klatka dotknięcia tylko zapisuje punkt startowy.
+          // Zapobiega to nagłemu szarpnięciu po opuszczeniu ręki na ziemię.
+          if (hand.hasPrevPos && hand.wasGroundTouching) {
+            const push = hand.prevLocalPos.clone().sub(handLocalNow);
             push.y = 0;
             const speed = push.length() / Math.max(dt, 0.008);
             if (speed > 0.08) handPushes.push({ hand, push, speed });
           }
+          hand.wasGroundTouching = true;
         } else {
           hand.handMesh.userData.mat.color.setHex(0xd8dadf);
+          // Zwolnienie dłoni: nie przenosimy ruchu podnoszenia na ciało.
+          hand.wasGroundTouching = false;
         }
       }
 
@@ -1279,8 +1286,8 @@ function updateVRMovementAndAvatar(dt) {
       updateLimbSegment(hand.arm.foreArm, elbowWorld, handWorldPos);
     }
 
-    // Jeśli obie dłonie podpierają się jednocześnie, uśredniamy ich
-    // przesunięcie, aby uniknąć podwójnej siły i gwałtownych skoków.
+    // Przesuwamy ciało poziomo przeciwnie do ruchu dłoni.
+    // Kontrolery pozostają całkowicie swobodne — nie przyklejamy ich do ziemi.
     if (handPushes.length) {
       const totalPush = new THREE.Vector3();
       let strongestSpeed = 0;
@@ -1294,7 +1301,7 @@ function updateVRMovementAndAvatar(dt) {
       if (totalPush.length() > maxStep) totalPush.setLength(maxStep);
       playerRig.position.add(totalPush);
 
-      // Zachowujemy pęd po oderwaniu dłoni od podłoża.
+      // Zachowujemy poziomy pęd po zakończeniu odepchnięcia.
       const pushVelocity = totalPush.clone().divideScalar(Math.max(dt, 0.008));
       const horizontalSpeed = Math.hypot(pushVelocity.x, pushVelocity.z);
       if (horizontalSpeed > 0.18) {
@@ -1337,7 +1344,10 @@ function updateVRMovementAndAvatar(dt) {
   } else {
     controls.update();
     for (const arm of playerArms) arm.group.visible = false;
-    for (const hand of controllerData) hand.hasPrevPos = false;
+    for (const hand of controllerData) {
+      hand.hasPrevPos = false;
+      hand.wasGroundTouching = false;
+    }
   }
 }
 
